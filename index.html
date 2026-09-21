@@ -1,0 +1,2208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PPT Studio｜多媒体演示壳子</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@700;900&family=ZCOOL+KuaiLe&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            
+--white: #f8fbff;
+--dark-border: #18213a;
+--pop-yellow: #ffd463;
+--pop-cyan: #78ddff;
+--pop-pink: #ff7ea5;
+--pop-orange: #ff9568;
+--pop-green: #83e2b3;
+--pop-blue: #5b78ff;
+--ink: #18213a;
+--muted: #71809b;
+--panel: rgba(255,255,255,.92);
+
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+        body {
+            background-color: #333; height: 100vh; width: 100vw; overflow: hidden;
+            font-family: 'Noto Sans SC', sans-serif;
+            background-image: radial-gradient(circle at 15% 15%, #33477f 0, transparent 28%), radial-gradient(circle at 87% 84%, #82435d 0, transparent 29%), linear-gradient(135deg, #111a33, #25345e) ;
+            display: flex; justify-content: center; align-items: center; position: relative;
+        }
+
+        #presentation-container {
+            width: 1280px; height: 720px; position: absolute; top: 50%; left: 50%;
+            background: var(--white); box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            overflow: hidden; border-radius: 30px; border: 8px solid var(--dark-border);
+            transform-origin: center center; transform: translate(-50%, -50%) scale(var(--scale, 1));
+        }
+
+        /* 移除过渡动画，实现瞬间切换 */
+        .slide {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: none; /* 默认隐藏 */
+            flex-direction: column; background-color: var(--white); z-index: 1;
+            overflow: hidden; padding: 40px;
+        }
+
+        .slide.active {
+            display: flex; z-index: 10;
+        }
+
+        h1, h2, .bubbly-title { font-family: 'ZCOOL KuaiLe', cursive; font-weight: normal; }
+
+        /* 放映模式隐藏所有 UI */
+        body.presentation-mode .media-controls,
+        body.presentation-mode .nav-controls,
+        body.presentation-mode #music-toolbar { display: none !important; }
+
+        /* 消息提示框 */
+        #toast {
+            position: fixed; top: 30px; left: 50%; transform: translateX(-50%);
+            background: var(--dark-border); color: var(--pop-yellow);
+            padding: 15px 30px; border-radius: 50px; font-weight: bold; font-size: 18px;
+            z-index: 9999; box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 3px solid var(--white);
+            display: none; transition: opacity 0.3s;
+        }
+
+        /* 允许调整的元素基础样式 */
+        [contenteditable="true"] { outline: none; transition: background 0.2s; cursor: text; }
+        [contenteditable="true"]:hover { background: rgba(255, 255, 255, 0.3); border-radius: 8px; }
+        [contenteditable="true"]:focus { background-color: rgba(255, 255, 255, 0.6); border-radius: 8px; }
+        
+        .custom-img, .custom-text {
+            position: absolute !important; top: 50%; left: 50%; transform-origin: center center; z-index: 50;
+            cursor: grab;
+        }
+        .custom-img:active, .custom-text:active { cursor: grabbing; z-index: 100; }
+
+        
+/* PPT Studio shell · Apple-inspired editor */
+html, body { width:100%; height:100%; background:transparent!important; }
+body { font-family:-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", sans-serif!important; }
+#presentation-container { width:100vw!important; height:100vh!important; top:0!important; left:0!important; transform:none!important; transform-origin:top left!important; border:0!important; border-radius:0!important; box-shadow:none!important; background:transparent!important; }
+.slide { padding:0; background:transparent; }
+.studio-slide { background: radial-gradient(circle at 8% 9%, rgba(86,174,255,.16), transparent 30%), radial-gradient(circle at 92% 88%, rgba(180,120,255,.12), transparent 28%), linear-gradient(135deg, #fbfcff 0%, #eef3fa 100%); }
+.slide-template { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:24px; color:var(--ink); }
+h1, h2, .bubbly-title { font-family:-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", sans-serif!important; }
+.cover-kicker { color:#687386; font-size:17px; font-weight:600; letter-spacing:2.8px; text-transform:uppercase; }
+.cover-title { color:#111827; text-align:center; font-size:72px; line-height:1.08; letter-spacing:-3.5px; font-weight:720; text-shadow:none; }
+.cover-subtitle { color:#657083; font-size:23px; font-weight:450; text-align:center; max-width:720px; line-height:1.55; }
+.placeholder-card { width:610px; min-height:154px; border:1px solid rgba(20,30,50,.12); border-radius:28px; display:flex; flex-direction:column; justify-content:center; align-items:center; color:#7a8495; background:rgba(255,255,255,.54); box-shadow:0 16px 48px rgba(35,50,80,.08); backdrop-filter:blur(22px); }
+.placeholder-icon { font-size:34px; margin-bottom:10px; color:#2f6df6; }
+.placeholder-card strong { font-size:21px; font-weight:600; color:#313b4d; }
+.placeholder-card span { margin-top:8px; font-size:15px; }
+.custom-img { max-width:64%; max-height:64%; object-fit:contain; border-radius:14px; box-shadow:0 18px 50px rgba(15,29,68,.18); }
+.fullscreen-cover, .fullscreen-html, .fullscreen-video { position:absolute!important; inset:0!important; width:100%!important; height:100%!important; max-width:none!important; max-height:none!important; margin:0!important; border:0!important; border-radius:0!important; transform:none!important; box-shadow:none!important; }
+.fullscreen-cover { object-fit:cover; pointer-events:none; z-index:45; }
+.fullscreen-html { background:transparent; z-index:46; pointer-events:none; }
+.fullscreen-video { object-fit:cover; background:transparent; z-index:47; pointer-events:none; }
+body.presentation-mode .fullscreen-html { pointer-events:auto; }
+body.presentation-mode .nav-controls { display:flex!important; z-index:2000!important; right:18px!important; bottom:18px!important; opacity:0; visibility:hidden; pointer-events:none; transform:translateY(8px); transition:opacity .18s ease, transform .18s ease, visibility 0s linear .18s; }
+body.presentation-mode .nav-controls.presentation-nav-visible, body.presentation-mode .nav-controls:hover { opacity:1; visibility:visible; pointer-events:auto; transform:translateY(0); transition-delay:0s; }
+body.presentation-mode .nav-controls .ui-btn { min-width:46px; height:42px; padding:0 12px!important; color:#fff!important; background:rgba(20,24,32,.58)!important; border:1px solid rgba(255,255,255,.20)!important; box-shadow:0 8px 28px rgba(0,0,0,.28)!important; backdrop-filter:blur(20px); }
+body.presentation-mode .nav-controls .ui-btn:hover { background:rgba(20,24,32,.82)!important; }
+#presentation-nav-hotzone { display:none; position:fixed; right:0; bottom:0; width:210px; height:135px; z-index:1999; background:transparent; pointer-events:none; }
+body.presentation-mode #presentation-nav-hotzone { display:block; pointer-events:auto; }
+.custom-video, .custom-html { position:absolute!important; top:50%; left:50%; transform-origin:center center; cursor:grab; z-index:50; width:560px; height:315px; background:#0e1629; border:0; border-radius:18px; box-shadow:0 20px 55px rgba(15,29,68,.22); }
+.custom-video:active, .custom-html:active { cursor:grabbing; z-index:100; }
+.custom-video::before { content:''; }
+.countdown-timer { position:absolute!important; top:50%; left:50%; transform:translate(-50%,-50%); z-index:55; min-width:360px; padding:18px 28px; border:0; border-radius:0; background:transparent!important; box-shadow:none; backdrop-filter:none; color:#fff; text-align:center; cursor:grab; }
+.countdown-timer:active { cursor:grabbing; }
+.countdown-display { color:#fff; font-variant-numeric:tabular-nums; font-size:clamp(76px,11vw,166px); line-height:.95; font-weight:700; letter-spacing:-7px; white-space:nowrap; text-shadow:0 2px 3px rgba(0,0,0,.72), 0 6px 16px rgba(0,0,0,.62), 0 18px 46px rgba(0,0,0,.48); -webkit-text-stroke:1px rgba(0,0,0,.14); }
+body.presentation-mode .countdown-timer { border:0; }
+#page-rail { position:fixed; left:20px; top:20px; bottom:20px; transform:none; width:170px; max-height:calc(100vh - 40px); display:flex; flex-direction:column; z-index:120; background:rgba(248,250,253,.76); border:1px solid rgba(20,30,50,.10); padding:10px; border-radius:18px; box-shadow:0 18px 60px rgba(20,30,50,.14); backdrop-filter:blur(28px) saturate(150%); }
+.rail-title { flex:0 0 auto; display:flex; justify-content:space-between; align-items:center; color:#3a4352; font-size:12px; font-weight:600; padding:3px 5px 9px; }
+.page-selector { position:relative; min-height:0; flex:1 1 auto; display:flex; flex-direction:column; }
+#page-selector-btn { display:none; }
+#page-list { display:flex; position:static; min-height:180px; max-height:none; flex:1 1 auto; overflow-y:scroll; overflow-x:hidden; padding:4px 4px 10px 0; gap:8px; flex-direction:column; border:0; border-radius:0; background:transparent; box-shadow:none; backdrop-filter:none; scrollbar-gutter:stable; scrollbar-width:auto; scrollbar-color:#8c929c rgba(70,78,92,.12); }
+#page-list::-webkit-scrollbar { width:14px; }
+#page-list::-webkit-scrollbar-track { background:rgba(70,78,92,.12); border-radius:999px; margin:3px 0; }
+#page-list::-webkit-scrollbar-thumb { background:#8c929c; border:3px solid rgba(244,247,251,.92); border-radius:999px; min-height:48px; }
+#page-list::-webkit-scrollbar-thumb:hover { background:#6f7681; }
+#page-list.open { display:flex; }
+.asset-section { flex:0 0 auto; margin-top:10px; padding-top:10px; border-top:1px solid rgba(20,30,50,.09); }
+.asset-title { display:flex; justify-content:space-between; align-items:center; color:#596476; font-size:11px; font-weight:600; padding:0 5px 7px; }
+#asset-list { max-height:22vh; overflow-y:auto; overflow-x:hidden; display:flex; flex-direction:column; gap:5px; padding-right:2px; }
+.asset-empty { padding:10px 6px; color:#929baa; font-size:11px; text-align:center; }
+.asset-row { position:relative; display:grid; grid-template-columns:14px minmax(0,1fr) auto 42px; align-items:center; column-gap:5px; min-height:38px; padding:5px 5px; border:1px solid rgba(20,30,50,.07); border-radius:10px; background:rgba(255,255,255,.48); overflow:visible; }
+.asset-layer-handle { position:static; transform:none; grid-column:1; width:14px; height:28px; display:grid; place-items:center; border:0; padding:0; color:#98a1ae; background:transparent; cursor:grab; font-size:14px; user-select:none; touch-action:none; }
+.asset-layer-handle:active { cursor:grabbing; }
+.asset-layer-handle:disabled { cursor:default; opacity:.28; }
+.asset-row-actions { grid-column:3; display:flex; align-items:center; justify-content:flex-end; gap:4px; min-width:0; }
+.asset-row .asset-delete { grid-column:4; width:42px; justify-self:end; text-align:center; }
+.asset-row.asset-dragging { opacity:.42; border-color:#2f6df6; }
+.asset-row.asset-drop-before::before,.asset-row.asset-drop-after::after { content:''; position:absolute; left:4px; right:4px; height:3px; z-index:5; border-radius:999px; background:#2f6df6; box-shadow:0 0 0 2px rgba(255,255,255,.88); }
+.asset-row.asset-drop-before::before { top:-2px; }
+.asset-row.asset-drop-after::after { bottom:-2px; }
+.asset-kind { grid-column:2; flex:1; min-width:0; color:#414c5e; font-size:11px; font-weight:550; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.asset-order-wrap { flex:0 0 auto; display:flex; align-items:center; color:#7b8492; font-size:9px; font-weight:600; }
+.asset-order-input { width:31px; height:25px; padding:0 3px; border:1px solid rgba(20,30,50,.11); border-radius:7px; outline:none; color:#303a49; background:rgba(255,255,255,.84); font-family:inherit; font-size:10px; font-weight:650; text-align:center; }
+.asset-order-input:focus { border-color:rgba(47,109,246,.55); box-shadow:0 0 0 2px rgba(47,109,246,.10); }
+#text-style-controls { display:none; align-items:center; gap:7px; padding-left:10px; margin-left:3px; border-left:1px solid rgba(20,30,50,.12); }
+#text-style-controls.visible { display:flex; }
+#text-style-controls label { color:#4b5668; font-size:11px; font-weight:600; white-space:nowrap; }
+#font-family-select { height:30px; max-width:150px; padding:0 26px 0 9px; border:1px solid rgba(20,30,50,.12); border-radius:9px; outline:none; color:#303a49; background:rgba(255,255,255,.84); font-family:inherit; font-size:11px; cursor:pointer; }
+#font-color-input { width:31px; height:30px; padding:3px; border:1px solid rgba(20,30,50,.12); border-radius:9px; background:rgba(255,255,255,.84); cursor:pointer; }
+#font-color-input::-webkit-color-swatch-wrapper { padding:0; }
+#font-color-input::-webkit-color-swatch { border:0; border-radius:6px; }
+#font-size-input { width:58px; height:30px; padding:0 7px; border:1px solid rgba(20,30,50,.12); border-radius:9px; outline:none; color:#303a49; background:rgba(255,255,255,.84); font-family:inherit; font-size:11px; font-weight:600; text-align:center; }
+#line-height-input { width:55px; height:30px; padding:0 6px; border:1px solid rgba(20,30,50,.12); border-radius:9px; outline:none; color:#303a49; background:rgba(255,255,255,.84); font-family:inherit; font-size:11px; font-weight:600; text-align:center; }
+#font-weight-select { height:30px; max-width:88px; padding:0 24px 0 8px; border:1px solid rgba(20,30,50,.12); border-radius:9px; outline:none; color:#303a49; background:rgba(255,255,255,.84); font-family:inherit; font-size:11px; cursor:pointer; }
+#project-status { flex:0 0 auto; max-width:130px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:0 7px; color:#687386; font-size:10px; font-weight:550; }
+#project-status.saved { color:#248a58; }
+#project-status.unsaved { color:#c47a19; }
+#project-status.error { color:#d64545; }
+.asset-copy { flex:0 0 auto; border:0; border-radius:7px; padding:5px 7px; cursor:pointer; color:#2f6df6; background:rgba(255,255,255,.78); font-family:inherit; font-size:10px; font-weight:600; }
+.asset-copy:hover { color:#fff; background:#2f6df6; }
+.asset-fill { flex:0 0 auto; border:0; border-radius:7px; padding:5px 7px; cursor:pointer; color:#586477; background:rgba(255,255,255,.78); font-family:inherit; font-size:10px; font-weight:600; }
+.asset-fill.active { color:#fff; background:#2f6df6; }
+.asset-fill:hover { color:#fff; background:#65748a; }
+.custom-text:not(.countdown-timer), [contenteditable="true"] { cursor:text!important; }
+.custom-text:not(.countdown-timer):active, [contenteditable="true"]:active { cursor:text!important; }
+.countdown-timer { cursor:grab!important; }
+#text-move-handle { display:none; position:fixed; width:34px; height:34px; align-items:center; justify-content:center; border:1px solid rgba(20,30,50,.14); border-radius:10px; color:#3d4858; background:rgba(255,255,255,.92); box-shadow:0 8px 24px rgba(20,30,50,.17); backdrop-filter:blur(18px); cursor:move; user-select:none; z-index:2100; transform:translate(-50%,-50%); font-size:17px; font-weight:700; }
+#text-move-handle:hover { color:#fff; background:#2f6df6; }
+body.presentation-mode #text-move-handle { display:none!important; }
+.media-selected:not(.fullscreen-cover):not(.fullscreen-video):not(.fullscreen-html) { outline:3px solid #2f6df6!important; outline-offset:4px; }
+#media-display-choice { display:none; position:fixed; right:22px; bottom:82px; z-index:2400; width:250px; padding:14px; border:1px solid rgba(20,30,50,.12); border-radius:16px; background:rgba(250,252,255,.94); box-shadow:0 20px 60px rgba(20,30,50,.22); backdrop-filter:blur(26px); }
+#media-display-choice.visible { display:block; }
+.media-choice-title { margin-bottom:4px; color:#1f2937; font-size:14px; font-weight:700; }
+.media-choice-subtitle { margin-bottom:12px; color:#768195; font-size:11px; line-height:1.45; }
+.media-choice-actions { display:flex; gap:7px; }
+.media-choice-btn { flex:1; border:0; border-radius:10px; padding:9px 8px; cursor:pointer; font-family:inherit; font-size:11px; font-weight:650; color:#354052; background:#edf1f7; }
+.media-choice-btn.primary { color:#fff; background:#2f6df6; }
+.media-choice-btn:hover { transform:translateY(-1px); box-shadow:0 7px 18px rgba(35,55,90,.13); }
+body.presentation-mode #media-display-choice { display:none!important; }
+.asset-delete { flex:0 0 auto; border:0; border-radius:7px; padding:5px 7px; cursor:pointer; color:#d64545; background:rgba(255,255,255,.78); font-family:inherit; font-size:10px; font-weight:600; }
+.asset-delete:hover { color:#fff; background:#e65050; }
+.sequence-text { transition:none; }
+.sequence-text.sequence-hidden { opacity:0!important; filter:blur(7px); visibility:hidden!important; pointer-events:none!important; transition:none!important; }
+.sequence-text.sequence-revealing, .sequence-text.sequence-visible { opacity:1!important; filter:blur(0); visibility:visible!important; }
+.sequence-text.sequence-revealing { animation:textSequenceFadeIn .58s cubic-bezier(.22,.61,.36,1) both; }
+@keyframes textSequenceFadeIn { from { opacity:0; filter:blur(7px); } to { opacity:1; filter:blur(0); } }
+.page-thumb { position:relative; flex:0 0 62px; width:100%; height:62px; padding:8px 8px 8px 27px; text-align:left; border:1px solid transparent; border-radius:12px; cursor:pointer; color:#566071; background:rgba(255,255,255,.42); font-family:inherit; transition:transform .16s ease, background .16s ease, border-color .16s ease; overflow:hidden; }
+.page-drag-handle { position:absolute; left:7px; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:14px; height:34px; color:#9aa2ae; font-size:15px; line-height:1; cursor:grab; touch-action:none; user-select:none; }
+.page-drag-handle:active { cursor:grabbing; }
+.page-thumb.dragging { opacity:.42; border-color:#2f6df6; }
+.page-thumb.drop-before::before, .page-thumb.drop-after::after { content:''; position:absolute; left:5px; right:5px; height:3px; border-radius:999px; background:#2f6df6; z-index:3; box-shadow:0 0 0 2px rgba(255,255,255,.85); }
+.page-thumb.drop-before::before { top:0; }
+.page-thumb.drop-after::after { bottom:0; }
+.page-thumb:hover { background:rgba(255,255,255,.82); transform:translateY(-1px); }
+.page-thumb.active { background:#fff; border-color:rgba(47,109,246,.28); color:#111827; box-shadow:0 7px 20px rgba(25,45,80,.10); }
+.page-thumb-num { display:inline-flex; align-items:center; justify-content:center; width:21px; height:21px; margin-right:6px; border-radius:7px; background:#edf2fa; color:#5b6575; font-weight:600; font-size:11px; }
+.page-thumb.active .page-thumb-num { background:#2f6df6; color:#fff; }
+.page-thumb-name { display:inline-block; max-width:105px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; vertical-align:middle; font-weight:550; font-size:12px; }
+.page-actions { display:flex; gap:6px; padding-top:9px; }
+.page-action { flex:1; border:1px solid rgba(20,30,50,.08); border-radius:9px; cursor:pointer; padding:7px 4px; color:#384253; background:rgba(255,255,255,.72); font-family:inherit; font-size:11px; font-weight:600; }
+.page-action:hover { background:#fff; }
+.page-action.danger { background:rgba(255,255,255,.72); color:#d74646; }
+.add-page-fab { border:0; width:25px; height:25px; border-radius:8px; color:#fff; background:#2f6df6; font-size:17px; line-height:1; cursor:pointer; font-weight:500; box-shadow:0 5px 14px rgba(47,109,246,.25); }
+.help-badge { position:absolute; bottom:18px; left:20px; color:#526071; font-size:11px; font-weight:500; line-height:1.5; padding:9px 12px; border:1px solid rgba(20,30,50,.08); border-radius:12px; background:rgba(255,255,255,.70); box-shadow:0 10px 32px rgba(20,30,50,.10); backdrop-filter:blur(24px); z-index:100; pointer-events:none; }
+.media-controls { left:calc(50% + 95px)!important; width:max-content!important; max-width:calc(100vw - 220px)!important; flex-wrap:nowrap!important; justify-content:center!important; padding:6px!important; gap:3px!important; overflow-x:auto!important; overflow-y:hidden!important; scrollbar-width:none; background:rgba(248,250,253,.78)!important; border:1px solid rgba(20,30,50,.10)!important; border-radius:16px!important; box-shadow:0 16px 48px rgba(20,30,50,.14)!important; backdrop-filter:blur(28px) saturate(150%); }
+.media-controls::-webkit-scrollbar { display:none; }
+.media-controls .ui-btn { flex:0 0 auto!important; padding:7px 9px!important; font-size:11px!important; line-height:1.2!important; border:0!important; border-radius:10px!important; box-shadow:none!important; background:rgba(255,255,255,.74)!important; color:#303a49!important; font-weight:600!important; transition:.16s ease!important; }
+.media-controls .ui-btn:hover { background:#fff!important; transform:translateY(-1px); box-shadow:0 5px 14px rgba(20,30,50,.10)!important; }
+.media-controls .ui-btn:active, .nav-controls .ui-btn:active { transform:scale(.97)!important; box-shadow:none!important; }
+.nav-controls { bottom:18px!important; right:18px!important; gap:7px!important; padding:5px!important; border:1px solid rgba(20,30,50,.10); border-radius:14px; background:rgba(248,250,253,.76); box-shadow:0 14px 40px rgba(20,30,50,.12); backdrop-filter:blur(26px); }
+.nav-controls .ui-btn { padding:8px 13px!important; font-size:12px!important; border:0!important; border-radius:9px!important; box-shadow:none!important; background:rgba(255,255,255,.76)!important; color:#303a49!important; font-weight:600!important; }
+#music-toolbar { background:rgba(248,250,253,.80)!important; border:1px solid rgba(20,30,50,.10)!important; border-radius:15px!important; box-shadow:0 14px 40px rgba(20,30,50,.12)!important; backdrop-filter:blur(26px); }
+#music-toolbar > span { color:#3d4756!important; font-weight:600!important; }
+#music-toolbar .ui-btn, #element-toolbar .ui-btn { border:0!important; border-radius:9px!important; box-shadow:none!important; }
+#element-toolbar { top:auto!important; bottom:20px; left:50%; background:rgba(248,250,253,.82)!important; border:1px solid rgba(20,30,50,.10)!important; border-radius:16px!important; box-shadow:0 14px 40px rgba(20,30,50,.12)!important; backdrop-filter:blur(26px); }
+#rotate-handle { border:1px solid rgba(20,30,50,.12)!important; box-shadow:0 9px 25px rgba(20,30,50,.16)!important; background:rgba(255,255,255,.92)!important; }
+#toast { left:auto!important; right:22px!important; top:auto!important; bottom:22px!important; transform:none!important; max-width:min(420px,calc(100vw - 44px)); padding:12px 18px!important; background:rgba(28,32,40,.88)!important; color:#fff!important; border:1px solid rgba(255,255,255,.16)!important; border-radius:14px!important; box-shadow:0 15px 45px rgba(0,0,0,.20)!important; backdrop-filter:blur(22px); font-size:13px!important; line-height:1.45; font-weight:550!important; }
+#page-rail { transition:transform .25s cubic-bezier(.22,.61,.36,1), opacity .2s ease; }
+body.page-rail-collapsed #page-rail { transform:translateX(calc(-100% - 30px)); opacity:0; pointer-events:none; }
+#page-rail-toggle { position:fixed; left:20px; top:20px; width:36px; height:36px; display:none; align-items:center; justify-content:center; z-index:121; border:1px solid rgba(20,30,50,.10); border-radius:12px; color:#334055; background:rgba(248,250,253,.82); box-shadow:0 12px 35px rgba(20,30,50,.14); backdrop-filter:blur(24px); cursor:pointer; font-size:17px; }
+body.page-rail-collapsed #page-rail-toggle { display:flex; }
+#collapse-page-rail-btn { border:0; width:25px; height:25px; border-radius:8px; color:#596476; background:rgba(255,255,255,.68); cursor:pointer; font-size:15px; }
+#collapse-page-rail-btn:hover { color:#fff; background:#2f6df6; }
+body.presentation-mode #page-rail-toggle { display:none!important; }
+body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:none!important; }
+@media(max-width:850px){ #page-rail{left:10px; top:10px; bottom:10px; width:145px; max-height:calc(100vh - 20px)} .media-controls{left:calc(50% + 78px)!important; max-width:calc(100vw - 165px)!important} .help-badge{display:none} }
+
+
+        .media-controls { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 100; background: rgba(0,0,0,0.8); padding: 12px 25px; border-radius: 50px; border: 3px solid var(--white); box-shadow: 0 10px 20px rgba(0,0,0,0.5);}
+        .nav-controls { position: fixed; bottom: 30px; right: 30px; display: flex; gap: 15px; z-index: 100; }
+        
+        .ui-btn { background: var(--pop-yellow); color: var(--dark-border); border: 4px solid var(--dark-border); padding: 10px 20px; font-size: 16px; cursor: pointer; border-radius: 50px; font-family: 'Noto Sans SC', sans-serif; font-weight: 900; box-shadow: 4px 4px 0 rgba(0,0,0,0.3); transition: transform 0.1s; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+        .ui-btn:active { transform: scale(0.95) translate(4px, 4px); box-shadow: none; }
+    </style>
+</head>
+<body>
+
+    <div id="toast"></div>
+
+    <!-- 元素控制面板 -->
+    <div id="element-toolbar" style="display: none; position: fixed; top: 90px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,0.95); padding: 10px 20px; border-radius: 50px; border: 3px solid var(--dark-border); z-index: 1000; gap: 15px; align-items: center; box-shadow: 0 10px 20px rgba(0,0,0,0.3);">
+        <span style="font-weight: 900;">📏 大小:</span>
+        <input type="range" id="scale-slider" min="1" max="300" step="1" style="width: 150px; cursor: pointer;">
+        <input type="number" id="scale-input" min="1" max="300" style="width: 60px; font-weight: 900; text-align: center; border: 2px solid var(--dark-border); border-radius: 8px; outline: none; padding: 2px;">
+        <span style="font-weight: 900;">%</span>
+    </div>
+
+    <!-- 旋转手柄 -->
+    <div id="rotate-handle" style="display: none; position: fixed; width: 40px; height: 40px; background: var(--white); border: 3px solid var(--dark-border); border-radius: 50%; box-shadow: 4px 4px 0 var(--pop-blue); cursor: grab; font-size: 20px; justify-content: center; align-items: center; user-select: none; z-index: 1000; transform: translate(-50%, -50%);">🔄</div>
+
+    <!-- 顶部中央媒体控制台 -->
+    <div class="media-controls">
+        <button class="ui-btn" onclick="undoHistory()" style="background: #e0e0e0; color: var(--dark-border);">↩️ 撤销</button>
+        <input type="file" id="img-upload-input" accept="image/*" style="display: none;">
+        <button class="ui-btn" onclick="document.getElementById('img-upload-input').click()" style="background: var(--pop-cyan);">🖼️ 插入图片</button>
+        
+        <button class="ui-btn" id="add-text-btn" style="background: var(--white);">✍️ 新增文字</button>
+
+        <input type="file" id="audio-upload-input" accept="audio/*" style="display: none;">
+        <button class="ui-btn" onclick="document.getElementById('audio-upload-input').click()" style="background: var(--pop-pink); color: white;">🎵 插入音乐 (本页)</button>
+        
+        <button class="ui-btn" id="save-btn" style="background: var(--pop-orange); color: white;">📥 导出/下载PPT</button>
+
+        <input type="file" id="video-upload-input" accept="video/*" style="display:none;">
+        <button class="ui-btn" id="video-upload-btn">🎬 插入视频</button>
+        <input type="file" id="html-upload-input" accept=".html,.htm,text/html" style="display:none;">
+        <button class="ui-btn" id="html-upload-btn">🌐 插入 HTML</button>
+        <button class="ui-btn" id="selected-media-fill-btn" style="display:none;">🖥️ 铺满页面</button>
+        <button class="ui-btn" id="add-timer-btn">⏱️ 增加计时器</button>
+        <span id="text-style-controls">
+          <label for="font-family-select">字体</label>
+          <select id="font-family-select">
+            <option value="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">系统字体</option>
+            <option value="'Microsoft YaHei', 'PingFang SC', sans-serif">微软雅黑</option>
+            <option value="'SimHei', sans-serif">黑体</option>
+            <option value="'SimSun', serif">宋体</option>
+            <option value="'KaiTi', serif">楷体</option>
+            <option value="'FangSong', serif">仿宋</option>
+            <option value="Arial, sans-serif">Arial</option>
+            <option value="Georgia, serif">Georgia</option>
+          </select>
+          <label for="font-color-input">颜色</label><input type="color" id="font-color-input" value="#18213a">
+          <label for="font-size-input">字号</label><input type="number" id="font-size-input" min="8" max="300" step="1" value="40">
+          <label for="line-height-input">行距</label><input type="number" id="line-height-input" min="0.7" max="5" step="0.1" value="1.2">
+          <label for="font-weight-select">粗细</label>
+          <select id="font-weight-select">
+            <option value="300">细</option><option value="400">常规</option><option value="500">中等</option><option value="600">半粗</option><option value="700">粗体</option><option value="800">特粗</option><option value="900">黑体</option>
+          </select>
+          <button type="button" class="ui-btn" id="duplicate-text-btn">📋 复制文字</button>
+        </span>
+        <input type="file" id="project-import-input" accept=".html,.htm,text/html" style="display:none;">
+        <button class="ui-btn" id="project-import-btn">📂 打开/导入项目</button>
+        <button class="ui-btn" id="project-save-btn">💾 保存项目</button>
+        <button class="ui-btn" id="clear-project-btn">🧹 清空项目</button>
+        <span id="project-status" title="项目保存状态">正在准备本地项目…</span>
+
+        <button class="ui-btn" id="play-mode-btn" style="background: var(--pop-green);">🎥 进入放映</button>
+    </div>
+
+    <!-- 右下角导航 -->
+    <div class="nav-controls">
+        <button class="ui-btn" id="prev-btn">⬅️ 上一页</button>
+        <button class="ui-btn" id="next-btn">下一页 ➡️</button>
+    </div>
+
+    <!-- 左下角音乐管理控制台 -->
+    <div id="music-toolbar" style="display: none; position: fixed; bottom: 30px; left: 30px; z-index: 100; background: rgba(0,0,0,0.8); padding: 12px 25px; border-radius: 50px; border: 3px solid var(--white); box-shadow: 0 10px 20px rgba(0,0,0,0.5); gap: 10px; align-items: center;">
+        <span style="color: white; font-weight: bold; margin-right: 10px;">🎵 本页音乐</span>
+        <button class="ui-btn" id="music-play-btn" style="background: var(--pop-green);">▶️ 试听</button>
+        <button class="ui-btn" id="music-delete-btn" style="background: var(--pop-pink); color: white;">🗑️ 删除</button>
+    </div>
+
+
+    <aside id="page-rail" aria-label="页面管理">
+      <div class="rail-title"><span>页面 · <span id="page-count">1</span></span><span style="display:flex;gap:5px"><button id="collapse-page-rail-btn" title="收起页面栏">‹</button><button class="add-page-fab" id="add-page-btn" title="新增页面">＋</button></span></div>
+      <div class="page-selector">
+        <button id="page-selector-btn" type="button" aria-expanded="false"><span id="current-page-label">1 · 封面</span><span class="page-selector-chevron">⌄</span></button>
+        <div id="page-list"></div>
+      </div>
+      <div class="asset-section"><div class="asset-title"><span>本页素材</span><span id="asset-count">0</span></div><div id="asset-list"></div></div>
+      <div class="page-actions"><button class="page-action" id="duplicate-page-btn">复制本页</button><button class="page-action danger" id="delete-page-btn">删除</button></div>
+    </aside>
+    <button id="page-rail-toggle" title="展开页面栏">☰</button>
+    <div id="media-display-choice">
+      <div class="media-choice-title">素材显示方式</div>
+      <div class="media-choice-subtitle">选择铺满整个页面，或保持可移动、可缩放的普通素材。</div>
+      <div class="media-choice-actions"><button class="media-choice-btn primary" id="media-choice-fill">铺满页面</button><button class="media-choice-btn" id="media-choice-normal">保持普通</button></div>
+    </div>
+    <div id="presentation-nav-hotzone" aria-hidden="true"></div>
+    <div id="text-move-handle" title="拖动文字位置">✥</div>
+    <div class="help-badge">左侧“本页素材”可逐项删除<br>图片 / 视频 / HTML 可拖拽、缩放、旋转 · Ctrl+Z 撤销</div>
+
+    <div id="presentation-container">
+
+<div class="slide studio-slide slide-template active" data-page-name="封面">
+  <div class="cover-kicker" contenteditable="true">PPT STUDIO · HTML SHELL</div>
+  <h1 class="cover-title" contenteditable="true">你的多媒体演示<br>从这里开始</h1>
+  <p class="cover-subtitle" contenteditable="true">新增页面后，在顶部上传图片、视频、HTML 和本页音乐；所有内容会打包到一个可分享的 HTML 文件。</p>
+  <div class="placeholder-card"><div class="placeholder-icon">✦</div><strong contenteditable="true">双击文字编辑，拖拽元素排版</strong><span>点击左侧「＋」新增页面</span></div>
+</div>
+    </div>
+
+    <script>
+        // --- 全局状态 ---
+        let currentSlide = 0;
+        let slides = document.querySelectorAll('.slide');
+        let bgmAudio = null; // 当前正在播放的音频对象
+
+        function updateMusicToolbar() {
+            const toolbar = document.getElementById('music-toolbar');
+            if (!toolbar) return;
+            const currentSlideEl = slides[currentSlide];
+            if (currentSlideEl && currentSlideEl.dataset.audioData) {
+                toolbar.style.display = 'flex';
+                updateMusicPlayBtnState();
+            } else {
+                toolbar.style.display = 'none';
+            }
+        }
+
+        function updateMusicPlayBtnState() {
+            const btn = document.getElementById('music-play-btn');
+            if (!btn) return;
+            if (bgmAudio && !bgmAudio.paused) {
+                btn.innerHTML = '⏸️ 暂停';
+            } else {
+                btn.innerHTML = '▶️ 试听';
+            }
+        }
+
+        document.getElementById('music-play-btn').addEventListener('click', () => {
+            const currentSlideEl = slides[currentSlide];
+            if (!currentSlideEl || !currentSlideEl.dataset.audioData) return;
+            
+            if (bgmAudio && !bgmAudio.paused) {
+                bgmAudio.pause();
+                updateMusicPlayBtnState();
+            } else {
+                if (!bgmAudio || bgmAudio.src !== currentSlideEl.dataset.audioData) {
+                    if (bgmAudio) bgmAudio.pause();
+                    bgmAudio = new Audio(currentSlideEl.dataset.audioData);
+                    bgmAudio.loop = true;
+                }
+                bgmAudio.play().catch(e => console.error(e));
+                updateMusicPlayBtnState();
+            }
+        });
+
+        document.getElementById('music-delete-btn').addEventListener('click', () => {
+            const currentSlideEl = slides[currentSlide];
+            if (currentSlideEl && currentSlideEl.dataset.audioData) {
+                delete currentSlideEl.dataset.audioData;
+                if (bgmAudio) {
+                    bgmAudio.pause();
+                    bgmAudio = null;
+                }
+                updateMusicToolbar();
+                showToast("🗑️ 本页音乐已删除");
+                saveHistory();
+            }
+        });
+
+        // --- 历史记录 (撤销) ---
+        const historyStack = [];
+        const MAX_HISTORY = 30;
+        let isRestoringHistory = false;
+
+        function saveHistory() {
+            if (isRestoringHistory) return;
+            const container = document.getElementById('presentation-container');
+            historyStack.push({
+                html: container.innerHTML,
+                slideIdx: currentSlide
+            });
+            if (historyStack.length > MAX_HISTORY) {
+                historyStack.shift();
+            }
+        }
+
+        function undoHistory() {
+            if (historyStack.length <= 1) {
+                showToast("没有更多可撤销的操作");
+                return;
+            }
+            isRestoringHistory = true;
+            historyStack.pop(); // 弹出当前状态
+            const state = historyStack[historyStack.length - 1];
+            
+            // 恢复 DOM
+            document.getElementById('presentation-container').innerHTML = state.html;
+            
+            // 重新绑定 slides 引用和重置 activeElement
+            slides = document.querySelectorAll('.slide');
+            currentSlide = state.slideIdx;
+            setActiveElement(null);
+            if (typeof updateMusicToolbar === 'function') updateMusicToolbar();
+            
+            isRestoringHistory = false;
+            showToast("已撤销");
+        }
+
+        let clipboardData = null; // 存储复制的元素 HTML
+        let clipboardSourceSlide = -1; // 记录是从哪一页复制的
+
+        // UI交互提示器
+        function showToast(msg, duration = 3000) {
+            const toast = document.getElementById('toast');
+            if(!toast) return;
+            toast.innerText = msg;
+            toast.style.display = 'block';
+            setTimeout(() => { toast.style.display = 'none'; }, duration);
+        }
+
+        // 生成唯一ID
+        function uuidv4() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
+        // --- 2. 页面元素渲染与交互引擎 ---
+        
+        // 核心：基于数据集计算并应用 Transform
+        function updateTransform(el) {
+            if(!el || !el.dataset) return;
+            const tx = parseFloat(el.dataset.tx) || 0;
+            const ty = parseFloat(el.dataset.ty) || 0;
+            const scale = parseFloat(el.dataset.scale) || 1;
+            const rotate = parseFloat(el.dataset.rotate) || 0;
+            const baseRotate = parseFloat(el.dataset.baseRotate) || 0;
+            
+            const isAbsolute = el.classList.contains('custom-img') || el.classList.contains('custom-text');
+            
+            if (isAbsolute) {
+                el.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) scale(${scale}) rotate(${rotate}deg)`;
+            } else {
+                el.style.transform = `translate(${tx}px, ${ty}px) scale(${scale}) rotate(calc(${baseRotate}deg + ${rotate}deg))`;
+            }
+        }
+
+        // 初始化所有已有元素的 transform
+        function initTransforms() {
+            document.querySelectorAll('[contenteditable="true"], .custom-img, .custom-text, .bg-deco').forEach(el => {
+                updateTransform(el);
+            });
+        }
+
+        let isDragging = false;
+        let dragTarget = null;
+        let activeElement = null;
+        let startX, startY;
+        let initialTx, initialTy;
+
+        let isRotating = false;
+        let rotateCenter = { x: 0, y: 0 };
+        let initialAngle = 0;
+        let initialRotate = 0;
+
+        function setActiveElement(el) {
+            activeElement = el;
+            if (el) {
+                const scale = parseFloat(el.dataset.scale) || 1;
+                const scalePercent = Math.round(scale * 100);
+                document.getElementById('scale-slider').value = scalePercent;
+                document.getElementById('scale-input').value = scalePercent;
+            }
+        }
+
+        function syncScaleUI() {
+            if (activeElement) {
+                const scale = parseFloat(activeElement.dataset.scale) || 1;
+                const scalePercent = Math.round(scale * 100);
+                document.getElementById('scale-slider').value = scalePercent;
+                document.getElementById('scale-input').value = scalePercent;
+            }
+        }
+
+        let scaleTimeout = null;
+        function debounceSaveHistory() {
+            clearTimeout(scaleTimeout);
+            scaleTimeout = setTimeout(saveHistory, 500);
+        }
+
+        document.getElementById('scale-slider').addEventListener('input', (e) => {
+            if (activeElement) {
+                let val = parseFloat(e.target.value);
+                activeElement.dataset.scale = val / 100;
+                document.getElementById('scale-input').value = val;
+                updateTransform(activeElement);
+                debounceSaveHistory();
+            }
+        });
+
+        document.getElementById('scale-input').addEventListener('input', (e) => {
+            if (activeElement) {
+                let val = parseFloat(e.target.value);
+                if(isNaN(val) || val < 1) val = 1;
+                if(val > 300) val = 300;
+                activeElement.dataset.scale = val / 100;
+                document.getElementById('scale-slider').value = val;
+                updateTransform(activeElement);
+                debounceSaveHistory();
+            }
+        });
+
+        document.addEventListener('focusout', (e) => {
+            if (e.target && e.target.getAttribute('contenteditable') === 'true') {
+                saveHistory();
+            }
+        });
+
+        document.getElementById('rotate-handle').addEventListener('mousedown', (e) => {
+            if (!activeElement) return;
+            isRotating = true;
+            const rect = activeElement.getBoundingClientRect();
+            rotateCenter.x = rect.left + rect.width / 2;
+            rotateCenter.y = rect.top + rect.height / 2;
+            
+            initialAngle = Math.atan2(e.clientY - rotateCenter.y, e.clientX - rotateCenter.x);
+            initialRotate = parseFloat(activeElement.dataset.rotate) || 0;
+            e.preventDefault();
+            e.stopPropagation();
+        });
+
+        function updateRotateHandlePosition() {
+            if (!activeElement || document.body.classList.contains('presentation-mode')) {
+                document.getElementById('rotate-handle').style.display = 'none';
+                document.getElementById('element-toolbar').style.display = 'none';
+                return;
+            }
+            
+            const containerScale = parseFloat(document.getElementById('presentation-container').style.getPropertyValue('--scale')) || 1;
+            const scale = parseFloat(activeElement.dataset.scale) || 1;
+            
+            const rect = activeElement.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            
+            const actualHeightOnScreen = activeElement.offsetHeight * scale * containerScale;
+            const distance = actualHeightOnScreen / 2 + 30;
+            
+            const handle = document.getElementById('rotate-handle');
+            handle.style.display = 'flex';
+            handle.style.left = centerX + 'px';
+            handle.style.top = (centerY - distance) + 'px';
+
+            document.getElementById('element-toolbar').style.display = 'flex';
+        }
+
+        function uiUpdateLoop() {
+            updateRotateHandlePosition();
+            requestAnimationFrame(uiUpdateLoop);
+        }
+        uiUpdateLoop();
+
+        document.addEventListener('mousedown', (e) => {
+            if (document.body.classList.contains('presentation-mode')) return;
+            
+            if (e.target && typeof e.target.closest === 'function') {
+                if (e.target.closest('#element-toolbar') || e.target.closest('#rotate-handle')) return;
+            }
+
+            if (!e.target || typeof e.target.closest !== 'function') return;
+            const target = e.target.closest('[contenteditable="true"], .custom-img, .custom-text');
+            
+            if (target) {
+                setActiveElement(target);
+                const isAbsolute = target.classList.contains('custom-img') || target.classList.contains('custom-text');
+                if (!isAbsolute && !e.altKey && document.activeElement === target) {
+                    return; 
+                }
+
+                isDragging = true;
+                dragTarget = target;
+                startX = e.clientX;
+                startY = e.clientY;
+                initialTx = parseFloat(target.dataset.tx) || 0;
+                initialTy = parseFloat(target.dataset.ty) || 0;
+                
+                if(isAbsolute) target.style.zIndex = 100;
+                if (isAbsolute || e.altKey) e.preventDefault();
+            } else {
+                if (!e.target.closest('.media-controls') && !e.target.closest('.nav-controls') && !e.target.closest('.ui-btn')) {
+                    setActiveElement(null);
+                }
+            }
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (isRotating && activeElement) {
+                const currentAngle = Math.atan2(e.clientY - rotateCenter.y, e.clientX - rotateCenter.x);
+                let diffDeg = (currentAngle - initialAngle) * (180 / Math.PI);
+                activeElement.dataset.rotate = initialRotate + diffDeg;
+                updateTransform(activeElement);
+                return;
+            }
+
+            if (!isDragging || !dragTarget) return;
+            const containerStyle = document.getElementById('presentation-container').style;
+            const containerScale = parseFloat(containerStyle.getPropertyValue('--scale')) || 1;
+            const dx = (e.clientX - startX) / containerScale;
+            const dy = (e.clientY - startY) / containerScale;
+            
+            dragTarget.dataset.tx = initialTx + dx;
+            dragTarget.dataset.ty = initialTy + dy;
+            updateTransform(dragTarget);
+        });
+
+        document.addEventListener('mouseup', () => {
+            let changed = false;
+            if (isRotating) { changed = true; isRotating = false; }
+            if (dragTarget && dragTarget.classList) {
+                if (dragTarget.classList.contains('custom-img') || dragTarget.classList.contains('custom-text')) {
+                    dragTarget.style.zIndex = 50; 
+                }
+                changed = true;
+            }
+            isDragging = false;
+            dragTarget = null;
+            if (changed) saveHistory();
+        });
+
+        // 滚轮缩放 (移除了Shift旋转)
+        document.addEventListener('wheel', (e) => {
+            if (document.body.classList.contains('presentation-mode')) return;
+            
+            if (e.target && typeof e.target.closest === 'function') {
+                if (e.target.closest('#element-toolbar')) return;
+            }
+
+            if (!e.target || typeof e.target.closest !== 'function') return;
+            const target = e.target.closest('[contenteditable="true"], .custom-img, .custom-text');
+            if (target) {
+                e.preventDefault(); 
+                let scale = parseFloat(target.dataset.scale) || 1;
+                scale += e.deltaY > 0 ? -0.05 : 0.05;
+                scale = Math.max(0.01, Math.min(scale, 3));
+                target.dataset.scale = scale;
+                updateTransform(target);
+                
+                if (target === activeElement) {
+                    syncScaleUI();
+                }
+                debounceSaveHistory();
+            }
+        }, { passive: false });
+
+        // 双击删除新增元素
+        document.addEventListener('dblclick', (e) => {
+            if (document.body.classList.contains('presentation-mode')) return; // 放映模式下禁用双击删除
+            if (e.target && e.target.classList) {
+                if (e.target.classList.contains('custom-img') || e.target.classList.contains('custom-text')) {
+                    if (e.target === activeElement) setActiveElement(null);
+                    e.target.remove();
+                    saveHistory();
+                }
+            }
+        });
+
+        function goToSlide(index) {
+            if (index < 0) index = 0;
+            if (index >= slides.length) index = slides.length - 1;
+            slides.forEach(slide => slide.classList.remove('active'));
+            slides[index].classList.add('active');
+            currentSlide = index;
+            
+            // 每次进入新页面，标记该页面的音乐为“未在此次访问中播放过”
+            slides[currentSlide].dataset.playedInThisVisit = "false";
+            if (typeof updateMusicToolbar === 'function') updateMusicToolbar();
+        }
+
+        function advanceNext() {
+            if (!slides[currentSlide]) return;
+            const currentSlideEl = slides[currentSlide];
+            const audioData = currentSlideEl.dataset.audioData;
+            
+            // 如果当前页面有音乐，且本次停留还没有播放过
+            if (audioData && currentSlideEl.dataset.playedInThisVisit === "false") {
+                // 停止上一个音乐 (如果有)
+                if (bgmAudio && !bgmAudio.paused) {
+                    bgmAudio.pause();
+                }
+                
+                // 从镶嵌的数据中直接播放新音乐
+                try {
+                    bgmAudio = new Audio(audioData);
+                    bgmAudio.loop = true;
+                    bgmAudio.play().catch(e => console.error("播放失败:", e));
+                    if (typeof updateMusicPlayBtnState === 'function') updateMusicPlayBtnState();
+                } catch(err) {
+                    console.error("加载音频失败:", err);
+                }
+                
+                currentSlideEl.dataset.playedInThisVisit = "true";
+                return; // ★ 拦截翻页操作，仅播放音乐
+            }
+            
+            goToSlide(currentSlide + 1);
+        }
+
+        function advancePrev() {
+            // ★ 如果当前有音乐正在播放，上键的首要任务是“停止音乐”，不翻页
+            if (bgmAudio && !bgmAudio.paused) {
+                bgmAudio.pause();
+                bgmAudio.currentTime = 0;
+                bgmAudio = null;
+                if (typeof updateMusicPlayBtnState === 'function') updateMusicPlayBtnState();
+                return; // 拦截翻页
+            }
+            
+            goToSlide(currentSlide - 1);
+        }
+
+        // 点击容器及键盘绑定
+        document.getElementById('presentation-container').addEventListener('click', (e) => {
+            if (!e.target || typeof e.target.closest !== 'function') return;
+            // 点击空白处下一页 (避开可编辑和拖拽区域)
+            if(!e.target.closest('[contenteditable="true"], .custom-img, .custom-text, .ui-btn')) {
+                // 如果不在放映模式下，点击页面不再触发翻页，防止误触
+                if (!document.body.classList.contains('presentation-mode')) return;
+                advanceNext();
+            }
+        });
+
+        document.getElementById('prev-btn').addEventListener('click', (e) => { e.stopPropagation(); advancePrev(); });
+        document.getElementById('next-btn').addEventListener('click', (e) => { e.stopPropagation(); advanceNext(); });
+
+        document.addEventListener('keydown', (e) => {
+            if (document.body.classList.contains('presentation-mode')) {
+                if (['ArrowRight', 'ArrowDown', 'PageDown', 'Space', 'Enter'].includes(e.key)) {
+                    e.preventDefault(); advanceNext();
+                } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) {
+                    e.preventDefault(); advancePrev();
+                }
+                return;
+            }
+
+            const isInput = document.activeElement && 
+                            (document.activeElement.tagName === 'INPUT' || 
+                             document.activeElement.tagName === 'TEXTAREA' || 
+                             document.activeElement.getAttribute('contenteditable') === 'true');
+
+            // 撤销 (Ctrl+Z 或 Cmd+Z)
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                if (isInput && document.activeElement.getAttribute('contenteditable') !== 'true') return; // 输入框交给系统
+                e.preventDefault();
+                undoHistory();
+                return;
+            }
+
+            // 复制 (Ctrl+C 或 Cmd+C)
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+                const textSelected = window.getSelection().toString().length > 0;
+                if (textSelected || document.activeElement.tagName === 'INPUT') return; // 如果选中文本或在输入框，交由系统
+
+                if (activeElement) {
+                    clipboardData = activeElement.outerHTML;
+                    clipboardSourceSlide = currentSlide;
+                    showToast("已复制选中元素");
+                    e.preventDefault();
+                }
+                return;
+            }
+
+            // 粘贴 (Ctrl+V 或 Cmd+V)
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+                if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+                
+                if (clipboardData) {
+                    const tempDiv = document.createElement('div');
+                    tempDiv.innerHTML = clipboardData;
+                    const newEl = tempDiv.firstElementChild;
+                    
+                    if (clipboardSourceSlide === currentSlide) {
+                        let tx = parseFloat(newEl.dataset.tx) || 0;
+                        let ty = parseFloat(newEl.dataset.ty) || 0;
+                        tx += 30; ty += 30; // 稍微错位
+                        newEl.dataset.tx = tx;
+                        newEl.dataset.ty = ty;
+                        
+                        const scale = newEl.dataset.scale || 1;
+                        const rotate = newEl.dataset.rotate || 0;
+                        newEl.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) scale(${scale}) rotate(${rotate}deg)`;
+                    }
+                    
+                    slides[currentSlide].appendChild(newEl);
+                    setActiveElement(newEl);
+                    saveHistory();
+                    showToast("已粘贴元素");
+                    e.preventDefault();
+                    return;
+                }
+            }
+
+            if (isInput) return; // 正在输入文字，屏蔽快捷键翻页
+            
+            if (['ArrowRight', 'ArrowDown', 'PageDown', 'Space', 'Enter'].includes(e.key)) {
+                e.preventDefault(); advanceNext();
+            } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) {
+                e.preventDefault(); advancePrev();
+            }
+        });
+
+        
+        // 新增文字
+        document.getElementById('add-text-btn').addEventListener('click', () => {
+            const div = document.createElement('div');
+            div.className = 'custom-text';
+            div.contentEditable = "true";
+            div.innerText = "双击输入文字";
+            div.style.fontSize = '40px';
+            div.style.color = 'var(--dark-border)';
+            div.style.fontFamily = "'ZCOOL KuaiLe', cursive";
+            div.style.whiteSpace = 'nowrap';
+            div.style.padding = '10px';
+            // 初始化位置参数
+            div.dataset.tx = 0; div.dataset.ty = 0; div.dataset.scale = 1; div.dataset.rotate = 0;
+            updateTransform(div);
+            slides[currentSlide].appendChild(div);
+            showToast("✅ 已插入文字");
+            saveHistory();
+        });
+
+        // 插入图片
+        document.getElementById('img-upload-input').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const imgNode = document.createElement('img');
+                    // 将图片转化为 Base64 直接镶嵌，发给别人才可见
+                    imgNode.src = event.target.result; 
+                    imgNode.className = 'custom-img';
+                    imgNode.dataset.tx = 0; imgNode.dataset.ty = 0; imgNode.dataset.scale = 1; imgNode.dataset.rotate = 0;
+                    
+                    updateTransform(imgNode);
+                    slides[currentSlide].appendChild(imgNode);
+                    showToast("✅ 图片已插入");
+                    saveHistory();
+                };
+                reader.readAsDataURL(file);
+                this.value = '';
+            }
+        });
+
+        // 插入音乐
+        document.getElementById('audio-upload-input').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                showToast("⏳ 正在处理音频，请稍候...");
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    // 将音频转化为 Base64 直接镶嵌到页面属性中
+                    slides[currentSlide].dataset.audioData = event.target.result;
+                    slides[currentSlide].dataset.playedInThisVisit = "false";
+                    if (typeof updateMusicToolbar === 'function') updateMusicToolbar();
+                    saveHistory();
+                    showToast("🎵 音乐已挂载到本页！翻到本页时按【下一页】或点击左下角【试听】播放。");
+                };
+                reader.readAsDataURL(file);
+                this.value = '';
+            }
+        });
+
+        // 导出打包 PPT 状态
+        document.getElementById('save-btn').addEventListener('click', () => {
+            showToast("📦 正在打包 PPT，即将自动下载...", 3000);
+            
+            // 临时隐藏 UI 元素以免被打包进去
+            const toastEl = document.getElementById('toast');
+            const toolbarEl = document.getElementById('element-toolbar');
+            const rotateHandleEl = document.getElementById('rotate-handle');
+            const musicToolbarEl = document.getElementById('music-toolbar');
+            
+            toastEl.style.display = 'none';
+            toolbarEl.style.display = 'none';
+            rotateHandleEl.style.display = 'none';
+            if (musicToolbarEl) musicToolbarEl.style.display = 'none';
+
+            const container = document.getElementById('presentation-container');
+            
+            // 临时清理当前放映状态（确保别人打开时默认在第一页）
+            const currentIdx = currentSlide;
+            slides.forEach((s, index) => { 
+                s.classList.remove('active'); 
+                delete s.dataset.playedInThisVisit;
+                if (index === 0) s.classList.add('active'); 
+            });
+
+            // 获取整个网页的最完整最新代码（包含了你修改的文字、插入的图文代码）
+            const htmlContent = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+            
+            // 恢复 toast 显示
+            toastEl.style.display = 'block';
+            
+            // 恢复你自己当前的查看状态
+            goToSlide(currentIdx);
+            
+            // 触发系统下载机制
+            const blob = new Blob([htmlContent], {type: "text/html;charset=utf-8"});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = "多巴胺夏日派对_最终版.html";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            showToast("✅ 打包下载成功！请将下载的那个 HTML 文件发送给其他人。");
+        });
+
+        // 放映模式
+        document.getElementById('play-mode-btn').addEventListener('click', () => {
+            try {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(() => showToast("全屏可能被浏览器拒绝"));
+                } else {
+                    document.exitFullscreen();
+                }
+            } catch(e) {
+                console.warn("全屏 API 不可用:", e);
+            }
+        });
+        document.addEventListener('fullscreenchange', () => {
+            if (document.fullscreenElement) {
+                document.body.classList.add('presentation-mode');
+                // 进入放映模式，禁用所有可编辑文本
+                document.querySelectorAll('[contenteditable="true"]').forEach(el => {
+                    el.dataset.wasEditable = "true";
+                    el.setAttribute('contenteditable', 'false');
+                });
+            } else {
+                document.body.classList.remove('presentation-mode');
+                // 退出放映模式，恢复可编辑文本
+                document.querySelectorAll('[data-was-editable="true"]').forEach(el => {
+                    el.setAttribute('contenteditable', 'true');
+                });
+            }
+        });
+
+        // 响应式自适应
+        function resizePresentation() {
+            const wrapper = document.getElementById('presentation-container');
+            if(!wrapper) return;
+            const sw = window.innerWidth, sh = window.innerHeight;
+            let scale = (sw / sh > 1280 / 720) ? sh / 720 : sw / 1280;
+            wrapper.style.setProperty('--scale', scale * 0.95);
+        }
+        window.addEventListener('resize', resizePresentation);
+        
+        // 启动！
+        resizePresentation();
+        initTransforms();
+        if (typeof updateMusicToolbar === 'function') updateMusicToolbar();
+        saveHistory();
+    </script>
+
+<script>
+/* Enhanced multipage media features. The original engine remains intact. */
+(function () {
+  const container = document.getElementById('presentation-container');
+  const $ = (s) => document.querySelector(s);
+  const startupToast=document.getElementById('toast');if(startupToast){startupToast.style.display='none';startupToast.style.opacity='0';startupToast.textContent='';}
+  const IS_STANDALONE_EXPORT = document.documentElement.dataset.pptStandalone === 'true';
+  const LOCAL_DB_NAME='PPTStudioWebLocal';
+  const LOCAL_DB_VERSION=1;
+  const LOCAL_PROJECT_KEY='current';
+  const LOCAL_PERSISTENCE_ENABLED=!IS_STANDALONE_EXPORT&&location.protocol!=='file:';
+  const INITIAL_SLIDES_HTML=container.innerHTML;
+  const localAssetBlobs=new Map();
+  const localAssetUrls=new Map();
+  const persistedLocalAssetIds=new Set();
+  const pendingLocalAssetIds=new Set();
+  let localSaveTimer=null;
+  let localSaveRunning=false;
+  let localSavePending=false;
+  let localRestoring=false;
+  let projectFileHandle = null;
+  let projectDirty = false;
+  const runtimeFrameSources = new WeakMap();
+  const SUSPENDED_FRAME_HTML = '<!doctype html><html><body style="margin:0;background:#000"></body></html>';
+  const historyMediaByToken = new Map();
+  const historyTokenByMedia = new Map();
+  let historyTokenCounter = 0;
+  function historyTokenFor(value) {
+    if (!value) return '';
+    if (historyTokenByMedia.has(value)) return historyTokenByMedia.get(value);
+    const token = `m${++historyTokenCounter}`;
+    historyTokenByMedia.set(value, token); historyMediaByToken.set(token, value); return token;
+  }
+  function compactHistoryHTML() {
+    const clone = projectContainerClone();
+    clone.querySelectorAll('img[src^="data:"],video[src^="data:"]').forEach(el => {
+      const value = el.getAttribute('src'); el.dataset.historySrcToken = historyTokenFor(value); el.removeAttribute('src');
+    });
+    clone.querySelectorAll('.slide[data-audio-data]').forEach(slide => {
+      slide.dataset.historyAudioToken = historyTokenFor(slide.dataset.audioData); delete slide.dataset.audioData;
+    });
+    clone.querySelectorAll('iframe[srcdoc]').forEach(frame => {
+      frame.dataset.historySrcdocToken = historyTokenFor(frame.getAttribute('srcdoc')); frame.removeAttribute('srcdoc');
+    });
+    return clone.innerHTML;
+  }
+  function hydrateHistoryMedia(root) {
+    root.querySelectorAll('[data-history-src-token]').forEach(el => { const value=historyMediaByToken.get(el.dataset.historySrcToken); if(value)el.setAttribute('src',value); delete el.dataset.historySrcToken; });
+    root.querySelectorAll('[data-history-audio-token]').forEach(slide => { const value=historyMediaByToken.get(slide.dataset.historyAudioToken); if(value)slide.dataset.audioData=value; delete slide.dataset.historyAudioToken; });
+    root.querySelectorAll('[data-history-srcdoc-token]').forEach(frame => { const value=historyMediaByToken.get(frame.dataset.historySrcdocToken); if(value)frame.srcdoc=value; delete frame.dataset.historySrcdocToken; });
+  }
+  function installCompactHistory() {
+    historyStack.length = 0;
+    saveHistory = function() {
+      if (isRestoringHistory) return;
+      const html = compactHistoryHTML();
+      const last = historyStack[historyStack.length - 1];
+      if (last && last.html === html && last.slideIdx === currentSlide) return;
+      historyStack.push({ html, slideIdx:currentSlide });
+      while (historyStack.length > 20) historyStack.shift();
+    };
+    undoHistory = function() {
+      if (historyStack.length <= 1) { showToast('没有更多可撤销的操作'); return; }
+      isRestoringHistory = true; historyStack.pop();
+      const state = historyStack[historyStack.length - 1];
+      container.innerHTML = state.html; hydrateHistoryMedia(container); refreshSlides();
+      currentSlide = Math.max(0,Math.min(state.slideIdx,slides.length-1));
+      slides.forEach((slide,index)=>{const active=index===currentSlide;slide.classList.toggle('active',active);slide.style.setProperty('display',active?'flex':'none','important');if(active)slide.style.removeProperty('visibility');else slide.style.setProperty('visibility','hidden','important');});
+      normalizeEmbeddedHTMLFrames(); initTransforms(); setActiveElement(null); updateMusicToolbar(); renderRail({ensureActiveVisible:true});
+      isRestoringHistory = false; showToast('已撤销');
+    };
+    saveHistory();
+  }
+  function projectContainerClone() {
+    const clone = container.cloneNode(true);
+    const originals = [...container.querySelectorAll('iframe.custom-html,iframe.fullscreen-html')];
+    const copies = [...clone.querySelectorAll('iframe.custom-html,iframe.fullscreen-html')];
+    originals.forEach((frame,index) => {
+      const savedSource = runtimeFrameSources.get(frame);
+      if (savedSource && copies[index]) copies[index].srcdoc = savedSource;
+      if (copies[index]) delete copies[index].dataset.runtimeSuspended;
+    });
+    return clone;
+  }
+  function updateProjectStatus(text, state = '') {
+    const status = document.getElementById('project-status'); if (!status) return;
+    status.textContent = text; status.className = state; status.title = text;
+  }
+  function openLocalProjectDB(){
+    return new Promise((resolve,reject)=>{
+      const request=indexedDB.open(LOCAL_DB_NAME,LOCAL_DB_VERSION);
+      request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains('project'))db.createObjectStore('project');if(!db.objectStoreNames.contains('assets'))db.createObjectStore('assets');};
+      request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+    });
+  }
+  function dataUrlToBlob(dataUrl){
+    const comma=dataUrl.indexOf(','),header=dataUrl.slice(0,comma),body=dataUrl.slice(comma+1),type=(header.match(/^data:([^;,]+)/)||[])[1]||'application/octet-stream';
+    if(/;base64/i.test(header)){const bin=atob(body),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return new Blob([bytes],{type});}
+    return new Blob([decodeURIComponent(body)],{type});
+  }
+  function blobToDataUrl(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});}
+  async function collectLocalAssets(){
+    const used=new Set();
+    for(const el of container.querySelectorAll('img,video')){let id=el.dataset.localAssetId,src=el.getAttribute('src')||'';if(!id&&src.startsWith('data:')){id=uuidv4();el.dataset.localAssetId=id;localAssetBlobs.set(id,dataUrlToBlob(src));pendingLocalAssetIds.add(id);}if(id)used.add(id);}
+    for(const frame of container.querySelectorAll('iframe.custom-html,iframe.fullscreen-html')){let id=frame.dataset.localAssetId,source=runtimeFrameSources.get(frame)||frame.srcdoc||'';if(!id&&source){id=uuidv4();frame.dataset.localAssetId=id;localAssetBlobs.set(id,new Blob([source],{type:'text/html'}));pendingLocalAssetIds.add(id);}if(id)used.add(id);}
+    for(const slide of container.querySelectorAll('.slide[data-audio-data]')){let id=slide.dataset.localAudioId,data=slide.dataset.audioData||'';if(!id&&data.startsWith('data:')){id=uuidv4();slide.dataset.localAudioId=id;localAssetBlobs.set(id,dataUrlToBlob(data));pendingLocalAssetIds.add(id);}if(id)used.add(id);}
+    return used;
+  }
+  function buildLocalProjectHTML(){
+    const clone=projectContainerClone();
+    clone.querySelectorAll('img[data-local-asset-id],video[data-local-asset-id]').forEach(el=>el.removeAttribute('src'));
+    clone.querySelectorAll('iframe[data-local-asset-id]').forEach(el=>el.removeAttribute('srcdoc'));
+    clone.querySelectorAll('[data-local-audio-id]').forEach(slide=>delete slide.dataset.audioData);
+    return clone.innerHTML;
+  }
+  async function saveLocalProjectNow(){
+    if(!LOCAL_PERSISTENCE_ENABLED||localRestoring)return false;if(localSaveRunning){localSavePending=true;return false;}localSaveRunning=true;updateProjectStatus('正在保存到本机…','unsaved');
+    try{
+      const used=await collectLocalAssets(),html=buildLocalProjectHTML(),db=await openLocalProjectDB(),tx=db.transaction(['project','assets'],'readwrite'),assets=tx.objectStore('assets');
+      for(const id of pendingLocalAssetIds){const blob=localAssetBlobs.get(id);if(blob)assets.put(blob,id);}
+      for(const id of persistedLocalAssetIds){if(!used.has(id)){assets.delete(id);localAssetBlobs.delete(id);}}
+      tx.objectStore('project').put({html,slideIdx:currentSlide,assetIds:[...used],savedAt:Date.now()},LOCAL_PROJECT_KEY);
+      await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});db.close();pendingLocalAssetIds.clear();persistedLocalAssetIds.clear();used.forEach(id=>persistedLocalAssetIds.add(id));projectDirty=false;
+      const time=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});updateProjectStatus(`已保存 ${time}`,'saved');return true;
+    }catch(error){console.error(error);updateProjectStatus(error&&error.name==='QuotaExceededError'?'保存失败：空间不足':'本地保存失败','error');return false;}
+    finally{localSaveRunning=false;if(localSavePending){localSavePending=false;scheduleLocalProjectSave();}}
+  }
+  function scheduleLocalProjectSave(){if(!LOCAL_PERSISTENCE_ENABLED||localRestoring)return;clearTimeout(localSaveTimer);localSaveTimer=setTimeout(saveLocalProjectNow,1500);}
+  async function restoreLocalProject(){
+    if(!LOCAL_PERSISTENCE_ENABLED)return false;localRestoring=true;updateProjectStatus('正在恢复本机项目…','unsaved');
+    try{
+      const db=await openLocalProjectDB(),tx=db.transaction(['project','assets'],'readonly'),projectReq=tx.objectStore('project').get(LOCAL_PROJECT_KEY),project=await new Promise((resolve,reject)=>{projectReq.onsuccess=()=>resolve(projectReq.result);projectReq.onerror=()=>reject(projectReq.error);});
+      if(!project||!project.html){db.close();updateProjectStatus('新项目','');return false;}
+      const requests=(project.assetIds||[]).map(id=>new Promise((resolve,reject)=>{const req=tx.objectStore('assets').get(id);req.onsuccess=()=>resolve([id,req.result]);req.onerror=()=>reject(req.error);}));
+      const assetPairs=await Promise.all(requests);await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();assetPairs.forEach(([id,blob])=>{if(blob){localAssetBlobs.set(id,blob);persistedLocalAssetIds.add(id);}});
+      container.innerHTML=project.html;refreshSlides();currentSlide=Math.max(0,Math.min(Number(project.slideIdx)||0,slides.length-1));
+      for(const el of container.querySelectorAll('img[data-local-asset-id],video[data-local-asset-id]')){const blob=localAssetBlobs.get(el.dataset.localAssetId);if(blob)el.src=await blobToDataUrl(blob);}
+      for(const frame of container.querySelectorAll('iframe[data-local-asset-id]')){const blob=localAssetBlobs.get(frame.dataset.localAssetId);if(blob){const source=await blob.text();frame.srcdoc=source;runtimeFrameSources.set(frame,source);}}
+      for(const slide of container.querySelectorAll('[data-local-audio-id]')){const blob=localAssetBlobs.get(slide.dataset.localAudioId);if(blob)slide.dataset.audioData=await blobToDataUrl(blob);}
+      slides.forEach((slide,index)=>{const active=index===currentSlide;slide.classList.toggle('active',active);slide.style.setProperty('display',active?'flex':'none','important');if(active)slide.style.removeProperty('visibility');else slide.style.setProperty('visibility','hidden','important');});
+      normalizeEmbeddedHTMLFrames();
+      slides.forEach((slide,index)=>{if(index===currentSlide)resumeSlideRuntime(slide);else suspendSlideRuntime(slide);});
+      initTransforms();
+      setActiveElement(null);
+      updateMusicToolbar();
+      historyStack.length=0;
+      renderRail({ensureActiveVisible:true});
+      projectDirty=false;updateProjectStatus(`已恢复 · ${slides.length} 页`,'saved');showToast('已恢复上次编辑内容');return true;
+    }catch(error){console.error('本地恢复失败:',error,error&&error.stack);updateProjectStatus(`恢复失败：${error.message||error}`,'error');return false;}finally{localRestoring=false;}
+  }
+  async function clearLocalProject(){
+    clearTimeout(localSaveTimer);localSavePending=false;
+    if(LOCAL_PERSISTENCE_ENABLED){const db=await openLocalProjectDB(),tx=db.transaction(['project','assets'],'readwrite');tx.objectStore('project').clear();tx.objectStore('assets').clear();await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}
+    localAssetBlobs.clear();pendingLocalAssetIds.clear();container.innerHTML=INITIAL_SLIDES_HTML;refreshSlides();currentSlide=0;initTransforms();setActiveElement(null);updateMusicToolbar();historyStack.length=0;saveHistory();renderRail({ensureActiveVisible:true});projectDirty=false;updateProjectStatus('已清空','saved');showToast('本机项目已清空');
+  }
+  async function extractSlidesFromProjectFile(file) {
+    const decoder=new TextDecoder('utf-8');
+    const reader=file.stream().getReader();
+    const fragment=document.createDocumentFragment();
+    const containerTest=/^<div\b[^>]*\bid\s*=\s*["']presentation-container["']/i;
+    let containerFound=false,containerEnded=false,depth=0,collecting=false,count=0;
+    let inTag=false,quote='',tagParts=[],slideParts=[],bytesRead=0,lastYield=0;
+    const completed=[];
+    const finishTag=tag=>{
+      const opening=/^<div\b/i.test(tag),closing=/^<\/div\b/i.test(tag);
+      if(!containerFound){if(opening&&containerTest.test(tag))containerFound=true;return;}
+      if(closing&&depth===0){containerEnded=true;return;}
+      if(opening){
+        if(depth===0){collecting=true;slideParts=[tag];depth=1;}
+        else{if(collecting)slideParts.push(tag);depth++;}
+      }else if(closing){
+        if(collecting)slideParts.push(tag);depth--;
+        if(depth===0&&collecting){completed.push(slideParts.join(''));slideParts=[];collecting=false;}
+      }else if(collecting)slideParts.push(tag);
+    };
+    const parseCompleted=async()=>{
+      while(completed.length){
+        const html=completed.shift();
+        const template=document.createElement('template');template.innerHTML=html.trim();
+        const slide=template.content.firstElementChild;
+        if(slide&&slide.classList.contains('slide')){fragment.appendChild(slide);count++;}
+        updateProjectStatus(`正在导入 ${file.name} · 已读取 ${count} 页`,'unsaved');
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+    };
+    while(!containerEnded){
+      const part=await reader.read();
+      const text=decoder.decode(part.value||new Uint8Array(),{stream:!part.done});
+      bytesRead+=part.value?part.value.byteLength:0;
+      let i=0;
+      while(i<text.length&&!containerEnded){
+        if(!inTag){
+          const lt=text.indexOf('<',i);
+          if(lt<0){if(collecting&&i<text.length)slideParts.push(text.slice(i));break;}
+          if(collecting&&lt>i)slideParts.push(text.slice(i,lt));
+          inTag=true;quote='';tagParts=['<'];i=lt+1;
+        }else{
+          const start=i;let completedTag=false;
+          for(;i<text.length;i++){
+            const char=text[i];
+            if(quote){if(char===quote)quote='';}
+            else if(char==='"'||char==="'")quote=char;
+            else if(char==='>'){
+              tagParts.push(text.slice(start,i+1));
+              const tag=tagParts.join('');tagParts=[];inTag=false;i++;finishTag(tag);completedTag=true;break;
+            }
+          }
+          if(!completedTag&&inTag){tagParts.push(text.slice(start));break;}
+        }
+      }
+      await parseCompleted();
+      if(bytesRead-lastYield>=4*1024*1024){
+        lastYield=bytesRead;const pct=file.size?Math.min(99,Math.round(bytesRead/file.size*100)):0;
+        updateProjectStatus(`正在读取 ${file.name} · ${pct}%`,'unsaved');
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      if(part.done)break;
+    }
+    if(!containerFound)throw new Error('文件中没有找到 presentation-container');
+    if(!count)throw new Error('文件中没有找到演示页面');
+    return {fragment,count};
+  }
+  async function importProjectFile(file) {
+    if (!file) return false;
+    updateProjectStatus(`正在打开 ${file.name}…`,'unsaved');
+    showToast(`正在载入项目：${file.name}`,5000);
+    const {fragment,count}=await extractSlidesFromProjectFile(file);
+    stopPageAudio();
+    document.querySelectorAll('.fullscreen-video,.custom-video').forEach(video=>{try{video.pause();}catch(_){}});
+    container.replaceChildren(fragment);
+    refreshSlides();currentSlide=0;
+    slides.forEach((slide,index)=>{
+      const active=index===0;slide.classList.toggle('active',active);slide.style.setProperty('display',active?'flex':'none','important');
+      if(active)slide.style.removeProperty('visibility');else slide.style.setProperty('visibility','hidden','important');
+      slide.style.pointerEvents=active?'':'none';slide.setAttribute('aria-hidden',active?'false':'true');
+      const timer=slide.querySelector('.countdown-timer');if(timer){if(!timer.dataset.totalMs)timer.dataset.totalMs=timer.dataset.remainingMs||'300000';resetTimerForReentry(timer);}
+    });
+    normalizeEmbeddedHTMLFrames();slides.forEach((slide,index)=>{if(index===0)resumeSlideRuntime(slide);else suspendSlideRuntime(slide)});
+    slides[0].querySelectorAll('[contenteditable="true"],.custom-img,.custom-text,.bg-deco,.custom-video,.custom-html').forEach(updateTransform);
+    setActiveElement(null);updateMusicToolbar();historyStack.length=0;renderRail({ensureActiveVisible:true});
+    projectFileHandle=null;projectDirty=LOCAL_PERSISTENCE_ENABLED;
+    updateProjectStatus(LOCAL_PERSISTENCE_ENABLED?`${file.name} · 正在保存`:`${file.name} · ${count} 页`,LOCAL_PERSISTENCE_ENABLED?'unsaved':'saved');
+    if(LOCAL_PERSISTENCE_ENABLED)scheduleLocalProjectSave();
+    showToast(`已打开项目：${file.name}，共 ${count} 页`);return true;
+  }
+  function markProjectDirty() {
+    projectDirty=true;
+    updateProjectStatus(LOCAL_PERSISTENCE_ENABLED?'有修改，等待保存':'有未保存修改','unsaved');
+    scheduleLocalProjectSave();
+  }
+  function refreshSlides() { slides = document.querySelectorAll('#presentation-container > .slide'); return slides; }
+  function normalizeEmbeddedHTMLFrames() {
+    document.querySelectorAll('iframe.custom-html, iframe.fullscreen-html').forEach(frame => {
+      const sandbox = 'allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock allow-popups allow-popups-to-escape-sandbox';
+      const allow = 'camera *; microphone *; autoplay *; display-capture *; fullscreen *';
+      if (!frame.dataset.runtimeSuspended && frame.srcdoc && frame.srcdoc !== SUSPENDED_FRAME_HTML) runtimeFrameSources.set(frame, frame.srcdoc);
+      if (frame.getAttribute('sandbox') !== sandbox) frame.setAttribute('sandbox', sandbox);
+      if (frame.getAttribute('allow') !== allow) frame.setAttribute('allow', allow);
+      if (!frame.hasAttribute('allowfullscreen')) frame.setAttribute('allowfullscreen','');
+    });
+  }
+  function suspendSlideRuntime(slide) {
+    if (!slide) return;
+    slide.querySelectorAll('video').forEach(video => { try { video.pause(); } catch (_) {} });
+    slide.querySelectorAll('iframe.custom-html,iframe.fullscreen-html').forEach(frame => {
+      if (!frame.dataset.runtimeSuspended) {
+        if (frame.srcdoc && frame.srcdoc !== SUSPENDED_FRAME_HTML) runtimeFrameSources.set(frame, frame.srcdoc);
+        frame.dataset.runtimeSuspended = 'true'; frame.srcdoc = SUSPENDED_FRAME_HTML;
+      }
+    });
+  }
+  function resumeSlideRuntime(slide) {
+    if (!slide) return;
+    slide.querySelectorAll('iframe.custom-html,iframe.fullscreen-html').forEach(frame => {
+      if (frame.dataset.runtimeSuspended) {
+        const source = runtimeFrameSources.get(frame);
+        if (source) frame.srcdoc = source;
+        delete frame.dataset.runtimeSuspended;
+      }
+    });
+  }
+  function blankSlide(name) {
+    const slide = document.createElement('div');
+    slide.className = 'slide studio-slide slide-template';
+    slide.dataset.pageName = name;
+    slide.innerHTML = `<div class="placeholder-card"><div class="placeholder-icon">＋</div><strong contenteditable="true">${name}</strong><span contenteditable="true">在顶部插入图片、视频、HTML 或音乐</span></div>`;
+    return slide;
+  }
+  function pageName(slide, index) {
+    const custom = slide.dataset.pageName;
+    if (custom) return custom;
+    const heading = slide.querySelector('h1,h2,strong,[contenteditable="true"]');
+    return (heading && heading.innerText.trim().replace(/\s+/g, ' ').slice(0, 18)) || `第 ${index + 1} 页`;
+  }
+  function setPageSelectorOpen(open) {
+    const btn = $('#page-selector-btn');
+    const list = $('#page-list');
+    if (!btn || !list) return;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    list.classList.toggle('open', open);
+  }
+  $('#page-selector-btn').addEventListener('click', (event) => {
+    event.stopPropagation();
+    setPageSelectorOpen(!$('#page-list').classList.contains('open'));
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('.page-selector')) setPageSelectorOpen(false);
+  });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') setPageSelectorOpen(false); });
+  let draggedPageSlide = null;
+  let draggedPageButton = null;
+  function clearPageDropIndicators() {
+    document.querySelectorAll('.page-thumb').forEach(item => item.classList.remove('dragging','drop-before','drop-after'));
+  }
+  function bindPageReorder(btn, slide) {
+    const handle = btn.querySelector('.page-drag-handle');
+    if (!handle) return;
+    btn.draggable = false;
+    handle.addEventListener('mousedown', () => { btn.draggable = true; });
+    handle.addEventListener('mouseup', () => { if (!draggedPageSlide) btn.draggable = false; });
+    btn.addEventListener('dragstart', (event) => {
+      if (!btn.draggable) { event.preventDefault(); return; }
+      draggedPageSlide = slide; draggedPageButton = btn;
+      btn.classList.add('dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', btn.dataset.slideIndex || '0');
+    });
+    btn.addEventListener('dragover', (event) => {
+      if (!draggedPageSlide || draggedPageSlide === slide) return;
+      event.preventDefault(); event.dataTransfer.dropEffect = 'move';
+      document.querySelectorAll('.page-thumb').forEach(item => item.classList.remove('drop-before','drop-after'));
+      const rect = btn.getBoundingClientRect();
+      btn.classList.add(event.clientY < rect.top + rect.height / 2 ? 'drop-before' : 'drop-after');
+      const list = $('#page-list'), listRect = list.getBoundingClientRect(), edge = 55;
+      if (event.clientY < listRect.top + edge) list.scrollTop -= 14;
+      else if (event.clientY > listRect.bottom - edge) list.scrollTop += 14;
+    });
+    btn.addEventListener('drop', (event) => {
+      if (!draggedPageSlide || draggedPageSlide === slide) return;
+      event.preventDefault();
+      const rect = btn.getBoundingClientRect();
+      const after = event.clientY >= rect.top + rect.height / 2;
+      if (after) slide.after(draggedPageSlide); else slide.before(draggedPageSlide);
+      refreshSlides();
+      currentSlide = [...slides].findIndex(item => item.classList.contains('active'));
+      clearPageDropIndicators(); draggedPageSlide = null;
+      if (draggedPageButton) draggedPageButton.draggable = false;
+      draggedPageButton = null; commit(); showToast('页面顺序已调整');
+    });
+    btn.addEventListener('dragend', () => {
+      clearPageDropIndicators(); draggedPageSlide = null;
+      btn.draggable = false; draggedPageButton = null;
+    });
+  }
+  function renderRail(options = {}) {
+    refreshSlides();
+    const list = $('#page-list');
+    const previousScrollTop = list.scrollTop;
+    list.innerHTML = '';
+    slides.forEach((slide, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'page-thumb' + (idx === currentSlide ? ' active' : '');
+      btn.title = `切换到第 ${idx + 1} 页`;
+      btn.dataset.slideIndex = String(idx);
+      btn.innerHTML = `<span class="page-drag-handle" title="拖动调整顺序">⠿</span><span class="page-thumb-num">${idx + 1}</span><span class="page-thumb-name"></span>`;
+      btn.querySelector('.page-thumb-name').textContent = pageName(slide, idx);
+      btn.addEventListener('click', (event) => {
+        if (event.target.closest('.page-drag-handle')) return;
+        event.preventDefault(); event.stopPropagation();
+        refreshSlides();
+        const liveIndex = [...slides].indexOf(slide);
+        if (liveIndex >= 0) goToSlide(liveIndex, { ensureActiveVisible:true });
+      });
+      bindPageReorder(btn, slide);
+      list.appendChild(btn);
+    });
+    $('#page-count').textContent = slides.length;
+    const currentLabel = $('#current-page-label');
+    if (currentLabel && slides[currentSlide]) currentLabel.textContent = `${currentSlide + 1} · ${pageName(slides[currentSlide], currentSlide)}`;
+    list.scrollTop = previousScrollTop;
+    if (options.ensureActiveVisible) {
+      const activeButton = list.querySelector('.page-thumb.active');
+      if (activeButton) requestAnimationFrame(() => activeButton.scrollIntoView({ block:'nearest', inline:'nearest' }));
+    }
+    renderAssets();
+  }
+  function mediaKind(el) {
+    if(!el||!el.classList)return null;
+    if(el.classList.contains('fullscreen-cover')||el.classList.contains('custom-img'))return 'image';
+    if(el.classList.contains('fullscreen-video')||el.classList.contains('custom-video'))return 'video';
+    if(el.classList.contains('fullscreen-html')||el.classList.contains('custom-html'))return 'html';
+    return null;
+  }
+  function isFilledMedia(el) { return el.classList.contains('fullscreen-cover')||el.classList.contains('fullscreen-video')||el.classList.contains('fullscreen-html'); }
+  const selectedMediaFillBtn=document.getElementById('selected-media-fill-btn');
+  const mediaDisplayChoice=document.getElementById('media-display-choice');
+  let selectedMediaElement=null;
+  let suppressAssetRefresh=false;
+  function showMediaDisplayChoice(el){
+    if(!mediaKind(el))return;selectedMediaElement=el;mediaDisplayChoice.classList.add('visible');
+  }
+  function hideMediaDisplayChoice(){mediaDisplayChoice.classList.remove('visible');}
+  document.getElementById('media-choice-fill').addEventListener('click',()=>{if(mediaKind(selectedMediaElement))setMediaFilled(selectedMediaElement,true);hideMediaDisplayChoice();});
+  document.getElementById('media-choice-normal').addEventListener('click',()=>{if(mediaKind(selectedMediaElement)&&isFilledMedia(selectedMediaElement))setMediaFilled(selectedMediaElement,false);hideMediaDisplayChoice();});
+  function syncSelectedMediaFillButton(el=activeElement){
+    const kind=mediaKind(el);selectedMediaFillBtn.style.display=kind?'flex':'none';
+    if(!kind)return;
+    const filled=isFilledMedia(el);selectedMediaFillBtn.textContent=filled?'↩️ 恢复普通':'🖥️ 铺满页面';selectedMediaFillBtn.dataset.filled=filled?'true':'false';
+  }
+  const originalSetActiveElementForMedia=setActiveElement;
+  setActiveElement=function(el){
+    document.querySelectorAll('.media-selected').forEach(item=>item.classList.remove('media-selected'));
+    originalSetActiveElementForMedia(el);
+    if(mediaKind(el)){el.classList.add('media-selected');selectedMediaElement=el;}
+    else if(!mediaDisplayChoice.classList.contains('visible'))selectedMediaElement=null;
+    syncSelectedMediaFillButton(el);
+  };
+  function selectedMediaTarget(){
+    const candidates=[selectedMediaElement,activeElement];
+    return candidates.find(el=>mediaKind(el)&&el.isConnected&&el.closest('.slide')===slides[currentSlide])||null;
+  }
+  selectedMediaFillBtn.addEventListener('click',event=>{
+    event.stopPropagation();const target=selectedMediaTarget();
+    if(!target){syncSelectedMediaFillButton(null);showToast('请先在画布或“本页素材”中选择图片、视频或 HTML');return;}
+    setMediaFilled(target,!isFilledMedia(target));
+  });
+  function updateMediaAssetRow(el){
+    const row=document.querySelector(`#asset-list .asset-row[data-asset-id="${el.dataset.assetId}"]`);if(!row)return;
+    const name=row.querySelector('.asset-kind');if(name)name.textContent=assetLabel(el,0);
+    const fill=row.querySelector('.asset-fill');if(fill){const filled=isFilledMedia(el);fill.textContent=filled?'还原':'铺满';fill.classList.toggle('active',filled);fill.title=filled?'恢复普通大小和位置':'铺满整个页面';}
+  }
+  function setMediaFilled(el,filled) {
+    const kind=mediaKind(el);if(!kind)return;
+    suppressAssetRefresh=true;
+    if(filled&&!isFilledMedia(el)){
+      el.dataset.normalClass=el.className;
+      el.dataset.normalStyle=el.getAttribute('style')||'';
+      el.dataset.normalTx=el.dataset.tx||'0';el.dataset.normalTy=el.dataset.ty||'0';el.dataset.normalScale=el.dataset.scale||'1';el.dataset.normalRotate=el.dataset.rotate||'0';
+      el.className=kind==='image'?'fullscreen-cover':kind==='video'?'fullscreen-video':'fullscreen-html';
+      el.removeAttribute('style');
+      if(kind==='video'){el.controls=false;el.preload='auto';el.playsInline=true;el.setAttribute('playsinline','');}
+      activeElement=el;el.classList.add('media-selected');
+    }else if(!filled&&isFilledMedia(el)){
+      el.className=el.dataset.normalClass||(kind==='image'?'custom-img':kind==='video'?'custom-video':'custom-html');
+      const savedStyle=el.dataset.normalStyle||'';if(savedStyle)el.setAttribute('style',savedStyle);else el.removeAttribute('style');
+      el.dataset.tx=el.dataset.normalTx||'0';el.dataset.ty=el.dataset.normalTy||'0';el.dataset.scale=el.dataset.normalScale||'1';el.dataset.rotate=el.dataset.normalRotate||'0';
+      if(kind==='video')el.controls=true;
+      updateTransform(el);
+    }
+    syncSlideLayerZ(el.closest('.slide'));
+    syncSelectedMediaFillButton(el);updateMediaAssetRow(el);markProjectDirty();
+    setTimeout(()=>{suppressAssetRefresh=false;},0);
+    showToast(filled?'已切换为铺满显示':'已恢复为普通素材');
+  }
+  function assetLabel(el, index) {
+    if (el.classList.contains('fullscreen-cover')) return '全屏封面';
+    if (el.classList.contains('fullscreen-video')) return '全屏视频';
+    if (el.classList.contains('fullscreen-html')) return '全屏 HTML';
+    if (el.classList.contains('countdown-timer')) return '倒计时器';
+    if (el.classList.contains('custom-img')) return `图片 ${index + 1}`;
+    if (el.classList.contains('custom-video')) return `视频 ${index + 1}`;
+    if (el.classList.contains('custom-html')) return `HTML ${index + 1}`;
+    if (el.classList.contains('custom-text') || el.getAttribute('contenteditable') === 'true') {
+      const text = (el.innerText || el.textContent || '').trim().replace(/\s+/g,' ');
+      return text ? (text.length > 12 ? text.slice(0,12) + '…' : text) : '';
+    }
+    return `素材 ${index + 1}`;
+  }
+  function deleteAsset(el, label) {
+    if (el.tagName === 'VIDEO') { el.pause(); try { el.currentTime = 0; } catch (_) {} }
+    if (el.classList.contains('countdown-timer')) stopTimer(el, true);
+    if (el === activeElement) setActiveElement(null);
+    const slide = el.closest('.slide');
+    el.remove();
+    if (slide && label === '全屏视频') {
+      delete slide.dataset.fullscreenVideoPlaying;
+      delete slide.dataset.fullscreenVideoPlayed;
+    }
+    commit();
+    showToast(`已删除：${label}`);
+  }
+  function syncSlideLayerZ(slide){
+    if(!slide)return;
+    [...slide.children].forEach(child=>{delete child.dataset.childLayerMax;if(!child.matches('.custom-img,.custom-video,.custom-html,.custom-text,.countdown-timer,.fullscreen-cover,.fullscreen-video,.fullscreen-html,[contenteditable="true"]'))child.style.removeProperty('z-index');});
+    const layerItems=[...new Set([...slide.querySelectorAll('.custom-img,.custom-video,.custom-html,.custom-text,.countdown-timer,.fullscreen-cover,.fullscreen-video,.fullscreen-html,[contenteditable="true"]')])];
+    layerItems.forEach((item,index)=>{if(!item.dataset.layerOrder)item.dataset.layerOrder=String(index+1);const z=100+Number(item.dataset.layerOrder||index+1);item.style.setProperty('z-index',String(z),'important');if(item.parentElement!==slide){const direct=item.closest('.slide > *');if(direct&&direct!==item){const current=Number(direct.dataset.childLayerMax||0);if(z>current){direct.dataset.childLayerMax=String(z);direct.style.setProperty('z-index',String(z),'important');}}}});
+  }
+  let draggedLayerElement=null;
+  function clearLayerDropIndicators(){document.querySelectorAll('.asset-row').forEach(row=>row.classList.remove('asset-dragging','asset-drop-before','asset-drop-after'));}
+  function bindLayerReorder(row,el,slide){
+    const handle=document.createElement('button');handle.type='button';handle.className='asset-layer-handle';handle.textContent='⠿';handle.title='拖动调整图层：上方素材显示在上层';row.prepend(handle);row.draggable=false;
+    handle.addEventListener('mousedown',()=>{row.draggable=true;});
+    handle.addEventListener('mouseup',()=>{if(!draggedLayerElement)row.draggable=false;});
+    row.addEventListener('dragstart',event=>{if(!row.draggable){event.preventDefault();return;}draggedLayerElement=el;row.classList.add('asset-dragging');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',el.dataset.assetId||'');});
+    row.addEventListener('dragover',event=>{if(!draggedLayerElement||draggedLayerElement===el)return;event.preventDefault();document.querySelectorAll('.asset-row').forEach(item=>item.classList.remove('asset-drop-before','asset-drop-after'));const rect=row.getBoundingClientRect();row.classList.add(event.clientY<rect.top+rect.height/2?'asset-drop-before':'asset-drop-after');});
+    row.addEventListener('drop',event=>{
+      if(!draggedLayerElement||draggedLayerElement===el)return;event.preventDefault();const rect=row.getBoundingClientRect();const visualBefore=event.clientY<rect.top+rect.height/2;
+      const rows=[...document.querySelectorAll('#asset-list .asset-row[data-asset-id]')];
+      const ordered=rows.map(item=>slide.querySelector(`[data-asset-id="${item.dataset.assetId}"]`)).filter(Boolean).filter(item=>item!==draggedLayerElement);
+      let targetIndex=ordered.indexOf(el);if(targetIndex<0)targetIndex=ordered.length;if(!visualBefore)targetIndex++;
+      ordered.splice(Math.min(targetIndex,ordered.length),0,draggedLayerElement);
+      const total=ordered.length;ordered.forEach((item,index)=>{item.dataset.layerOrder=String(total-index);item.style.setProperty('z-index',String(100+total-index),'important');});
+      syncSlideLayerZ(slide);clearLayerDropIndicators();draggedLayerElement=null;row.draggable=false;markProjectDirty();renderAssets();showToast('素材层级已调整');
+    });
+    row.addEventListener('dragend',()=>{clearLayerDropIndicators();draggedLayerElement=null;row.draggable=false;});
+  }
+  function renderAssets() {
+    const list = $('#asset-list');
+    if (!list) return;
+    const previousScrollTop=list.scrollTop;
+    refreshSlides();
+    const slide = slides[currentSlide];
+    list.innerHTML = '';
+    if (!slide) { $('#asset-count').textContent = '0'; return; }
+    syncSlideLayerZ(slide);
+    const elements = [...new Set([...slide.querySelectorAll('.custom-img,.custom-video,.custom-html,.custom-text,.countdown-timer,.fullscreen-cover,.fullscreen-video,.fullscreen-html,[contenteditable="true"]')])].filter(el => {
+      const isText = el.classList.contains('custom-text') || el.getAttribute('contenteditable') === 'true';
+      return !isText || el.classList.contains('countdown-timer') || Boolean((el.innerText || el.textContent || '').trim());
+    }).sort((a,b)=>Number(b.dataset.layerOrder||0)-Number(a.dataset.layerOrder||0));
+    const total = elements.length + (slide.dataset.audioData ? 1 : 0);
+    $('#asset-count').textContent = total;
+    if (!total) {
+      list.innerHTML = '<div class="asset-empty">本页暂无素材</div>';
+      return;
+    }
+    elements.forEach((el, index) => {
+      if(!el.dataset.assetId)el.dataset.assetId=uuidv4();
+      const label = assetLabel(el, index);
+      const row = document.createElement('div'); row.className = 'asset-row';row.dataset.assetId=el.dataset.assetId;
+      bindLayerReorder(row,el,slide);
+      row.addEventListener('click',event=>{
+        if(event.target.closest('button,input,label'))return;
+        if(mediaKind(el)){setActiveElement(el);showToast(`已选择：${assetLabel(el,index)}`);}
+      });
+      const name = document.createElement('span'); name.className = 'asset-kind'; name.textContent = label;
+      row.appendChild(name);
+      const actions=document.createElement('div');actions.className='asset-row-actions';row.appendChild(actions);
+      const isText = el.classList.contains('custom-text') || el.getAttribute('contenteditable') === 'true';
+      if (isText && !el.classList.contains('countdown-timer')) {
+        const copy = document.createElement('button'); copy.className = 'asset-copy'; copy.type = 'button'; copy.textContent = '复制'; copy.title = '复制整段文字及其全部样式';
+        copy.addEventListener('click', event => {
+          event.stopPropagation(); duplicateTextModule(el);
+        });
+        actions.appendChild(copy);
+        const orderWrap = document.createElement('label'); orderWrap.className = 'asset-order-wrap'; orderWrap.title = '出现次序；留空表示始终显示';
+        const order = document.createElement('input'); order.className = 'asset-order-input'; order.type = 'number'; order.min = '1'; order.step = '1'; order.placeholder = '—'; order.setAttribute('aria-label','文字出现次序'); order.value = el.dataset.revealOrder || '';
+        order.addEventListener('click', event => event.stopPropagation());
+        order.addEventListener('change', event => {
+          event.stopPropagation();
+          const value = Math.floor(Number(order.value));
+          if (Number.isFinite(value) && value > 0) {
+            el.dataset.revealOrder = String(value); el.classList.add('sequence-text'); order.value = String(value);
+          } else {
+            delete el.dataset.revealOrder; el.classList.remove('sequence-text','sequence-hidden','sequence-visible'); order.value = '';
+          }
+          resetTextSequence(slide); saveHistory(); markProjectDirty();
+        });
+        orderWrap.append(order); actions.appendChild(orderWrap);
+      }
+      const kind=mediaKind(el);
+      if(kind){
+        const fill=document.createElement('button');fill.className='asset-fill'+(isFilledMedia(el)?' active':'');fill.type='button';fill.textContent=isFilledMedia(el)?'还原':'铺满';fill.title=isFilledMedia(el)?'恢复普通大小和位置':'铺满整个页面';
+        fill.addEventListener('click',event=>{event.stopPropagation();setMediaFilled(el,!isFilledMedia(el));});
+        actions.appendChild(fill);
+      }
+      const del = document.createElement('button'); del.className = 'asset-delete'; del.type = 'button'; del.textContent = '删除'; del.title = `删除${label}`;
+      del.addEventListener('click', (event) => { event.stopPropagation(); deleteAsset(el, label); });
+      row.appendChild(del); list.appendChild(row);
+    });
+    if (slide.dataset.audioData) {
+      const row = document.createElement('div'); row.className = 'asset-row';
+      const handle=document.createElement('button');handle.type='button';handle.className='asset-layer-handle';handle.textContent='⠿';handle.disabled=true;handle.title='音乐不参与画面图层';
+      const name = document.createElement('span'); name.className = 'asset-kind'; name.textContent = '本页音乐';
+      const actions=document.createElement('div');actions.className='asset-row-actions';
+      const del = document.createElement('button'); del.className = 'asset-delete'; del.type = 'button'; del.textContent = '删除'; del.title = '删除本页音乐';
+      del.addEventListener('click', (event) => {
+        event.stopPropagation(); delete slide.dataset.audioData; delete slide.dataset.playedInThisVisit;
+        if (bgmAudio) { bgmAudio.pause(); bgmAudio = null; }
+        updateMusicToolbar(); commit(); showToast('已删除：本页音乐');
+      });
+      row.append(handle,name,actions,del); list.appendChild(row);
+    }
+    list.scrollTop=previousScrollTop;
+  }
+  function resetTextSequence(slide) {
+    if (!slide) return;
+    slide.querySelectorAll('[data-reveal-order]').forEach(el => {
+      el.classList.add('sequence-text','sequence-visible');
+      el.classList.remove('sequence-hidden','sequence-revealing');
+    });
+    delete slide.dataset.textSequenceStep;
+  }
+  function textSequenceGroups(slide) {
+    const elements = [...slide.querySelectorAll('[data-reveal-order]')].filter(el => Number(el.dataset.revealOrder) > 0);
+    const orders = [...new Set(elements.map(el => Number(el.dataset.revealOrder)))].sort((a,b) => a-b);
+    return orders.map(order => elements.filter(el => Number(el.dataset.revealOrder) === order));
+  }
+  function prepareTextSequence(slide) {
+    if (!slide) return;
+    const groups = textSequenceGroups(slide);
+    if (!groups.length) { delete slide.dataset.textSequenceStep; return; }
+    groups.flat().forEach(el => { el.classList.add('sequence-text','sequence-hidden'); el.classList.remove('sequence-visible','sequence-revealing'); });
+    groups[0].forEach(el => { el.classList.remove('sequence-hidden','sequence-revealing'); el.classList.add('sequence-visible'); });
+    slide.dataset.textSequenceStep = '0';
+  }
+  function revealNextTextGroup(slide) {
+    if (!slide || !document.body.classList.contains('presentation-mode')) return false;
+    const groups = textSequenceGroups(slide);
+    if (groups.length < 2) return false;
+    let step = Number(slide.dataset.textSequenceStep);
+    if (!Number.isFinite(step) || step < 0) { prepareTextSequence(slide); step = 0; }
+    const next = step + 1;
+    if (next >= groups.length) return false;
+    groups[next].forEach(el => {
+      el.classList.remove('sequence-hidden','sequence-visible','sequence-revealing');
+      void el.offsetWidth;
+      el.classList.add('sequence-revealing');
+      el.addEventListener('animationend', () => { el.classList.remove('sequence-revealing'); el.classList.add('sequence-visible'); }, { once:true });
+    });
+    slide.dataset.textSequenceStep = String(next);
+    return true;
+  }
+  function commit() { refreshSlides(); normalizeEmbeddedHTMLFrames(); renderRail(); saveHistory(); markProjectDirty(); }
+  const nativeGoToSlide = goToSlide;
+  function stopPageAudio(reset = true) {
+    if (!bgmAudio) return;
+    bgmAudio.pause();
+    if (reset) { try { bgmAudio.currentTime = 0; } catch (_) {} }
+    bgmAudio = null;
+    if (typeof updateMusicPlayBtnState === 'function') updateMusicPlayBtnState();
+  }
+  function playPageAudio(slide) {
+    if (!slide || !slide.dataset.audioData) return false;
+    stopPageAudio();
+    bgmAudio = new Audio(slide.dataset.audioData);
+    bgmAudio.loop = true;
+    const promise = bgmAudio.play();
+    if (promise && promise.catch) promise.catch(() => showToast('浏览器阻止了音乐自动播放，请再点击一次“下一页”'));
+    if (typeof updateMusicPlayBtnState === 'function') updateMusicPlayBtnState();
+    return true;
+  }
+  function resetTimerForReentry(timer) {
+    if (!timer) return;
+    stopTimer(timer, true);
+    timer.dataset.remainingMs = String(Number(timer.dataset.totalMs || 0));
+    timer.dataset.timerState = 'ready';
+    delete timer.dataset.timerEndAt;
+    paintTimer(timer);
+  }
+  goToSlide = function(index, options = {}) {
+    const previous = slides[currentSlide];
+    if (previous) {
+      resetTextSequence(previous);
+      const previousTimer = previous.querySelector('.countdown-timer');
+      if (previousTimer) resetTimerForReentry(previousTimer);
+      const previousVideo = fullscreenVideoOn(previous);
+      if (previousVideo) stopFullscreenVideo(previous);
+      suspendSlideRuntime(previous);
+    }
+    stopPageAudio();
+    const targetIndex = Math.max(0, Math.min(index, slides.length - 1));
+    const targetSlide = slides[targetIndex];
+    if (document.body.classList.contains('presentation-mode') && targetSlide) {
+      targetSlide.style.visibility = 'hidden';
+      prepareTextSequence(targetSlide);
+    }
+    nativeGoToSlide(targetIndex);
+    refreshSlides();
+    currentSlide = targetIndex;
+    slides.forEach((slide, slideIndex) => {
+      const active = slideIndex === targetIndex;
+      slide.classList.toggle('active', active);
+      slide.style.setProperty('display', active ? 'flex' : 'none', 'important');
+      if (active) slide.style.removeProperty('visibility');
+      else slide.style.setProperty('visibility', 'hidden', 'important');
+      slide.style.pointerEvents = active ? '' : 'none';
+      slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+    });
+    const entered = slides[currentSlide];
+    resumeSlideRuntime(entered);
+    normalizeEmbeddedHTMLFrames();
+    if (document.body.classList.contains('presentation-mode')) {
+      prepareTextSequence(entered);
+      if (entered) requestAnimationFrame(() => { entered.style.visibility = ''; });
+    } else resetTextSequence(entered);
+    if (entered && entered.dataset.audioData && !entered.querySelector('.countdown-timer')) playPageAudio(entered);
+    renderRail({ ensureActiveVisible:Boolean(options.ensureActiveVisible) });
+  };
+
+  document.getElementById('collapse-page-rail-btn').addEventListener('click',event=>{event.stopPropagation();document.body.classList.add('page-rail-collapsed');});
+  document.getElementById('page-rail-toggle').addEventListener('click',()=>document.body.classList.remove('page-rail-collapsed'));
+  $('#add-page-btn').addEventListener('click', () => {
+    refreshSlides();
+    const slide = blankSlide(`第 ${slides.length + 1} 页`);
+    slides[currentSlide].after(slide);
+    refreshSlides(); goToSlide(currentSlide + 1); commit(); showToast('✅ 已新增一页');
+  });
+  $('#duplicate-page-btn').addEventListener('click', () => {
+    refreshSlides(); const copy = slides[currentSlide].cloneNode(true);
+    copy.classList.remove('active'); copy.dataset.pageName = pageName(slides[currentSlide], currentSlide) + '（副本）';
+    slides[currentSlide].after(copy); refreshSlides(); goToSlide(currentSlide + 1); commit(); showToast('✅ 已复制本页');
+  });
+  $('#delete-page-btn').addEventListener('click', () => {
+    refreshSlides();
+    if (slides.length === 1) { showToast('至少保留一页'); return; }
+    if (!confirm(`删除“${pageName(slides[currentSlide], currentSlide)}”？`)) return;
+    slides[currentSlide].remove(); refreshSlides(); goToSlide(Math.min(currentSlide, slides.length - 1)); commit(); showToast('🗑️ 页面已删除');
+  });
+  document.addEventListener('mousedown', (event) => {
+    if (document.body.classList.contains('presentation-mode')) return;
+    const text = event.target && event.target.closest && event.target.closest('.custom-text:not(.countdown-timer),[contenteditable="true"]');
+    if (!isEditableText(text) || event.target.closest('#text-move-handle') || event.target.closest('#text-style-controls')) return;
+    setActiveElement(text); syncTextStyleControls(text);
+    setTimeout(() => { if (isEditableText(text)) { setActiveElement(text); syncTextStyleControls(text); } }, 0);
+    event.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('dblclick', (event) => {
+    if (document.body.classList.contains('presentation-mode')) return;
+    const text = event.target && event.target.closest && event.target.closest('.custom-text,[contenteditable="true"]');
+    if (!text || text.classList.contains('countdown-timer')) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    text.setAttribute('contenteditable','true'); setActiveElement(text); text.focus();
+    const range = document.createRange(); range.selectNodeContents(text);
+    const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    syncTextStyleControls(text);
+  }, true);
+  const fontFamilySelect = document.getElementById('font-family-select');
+  const fontColorInput = document.getElementById('font-color-input');
+  const fontSizeInput = document.getElementById('font-size-input');
+  const lineHeightInput = document.getElementById('line-height-input');
+  const fontWeightSelect = document.getElementById('font-weight-select');
+  const textStyleControls = document.getElementById('text-style-controls');
+  const textMoveHandle = document.getElementById('text-move-handle');
+  const duplicateTextBtn = document.getElementById('duplicate-text-btn');
+  function isEditableText(el) { return !!(el && !el.classList.contains('countdown-timer') && (el.classList.contains('custom-text') || el.getAttribute('contenteditable') === 'true')); }
+  function duplicateTextModule(el) {
+    if (!isEditableText(el)) return null;
+    const slide = el.closest('.slide'); if (!slide) return null;
+    const computed = getComputedStyle(el);
+    const clone = el.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.classList.remove('sequence-hidden','sequence-revealing'); clone.classList.add('sequence-visible');
+    clone.setAttribute('contenteditable','true');
+    const styleProperties = ['color','font-family','font-size','font-weight','font-style','line-height','letter-spacing','text-align','text-decoration','text-transform','white-space','word-spacing','text-shadow','background-color','border-radius','padding','width','max-width','min-width'];
+    styleProperties.forEach(property => clone.style.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property)));
+    clone.dataset.tx = String((parseFloat(el.dataset.tx) || 0) + 35);
+    clone.dataset.ty = String((parseFloat(el.dataset.ty) || 0) + 35);
+    clone.dataset.scale = el.dataset.scale || '1'; clone.dataset.rotate = el.dataset.rotate || '0';
+    updateTransform(clone); slide.appendChild(clone); setActiveElement(clone); syncTextStyleControls(clone); commit();
+    showToast('文字模块已完整复制');
+    return clone;
+  }
+  function rgbToHex(color) {
+    if (!color) return '#18213a';
+    if (color.startsWith('#')) return color.slice(0,7);
+    const nums = color.match(/[\d.]+/g); if (!nums || nums.length < 3) return '#18213a';
+    return '#' + nums.slice(0,3).map(v => Math.max(0,Math.min(255,Math.round(Number(v)))).toString(16).padStart(2,'0')).join('');
+  }
+  function syncTextStyleControls(el = activeElement) {
+    const visible = isEditableText(el);
+    textStyleControls.classList.toggle('visible', visible);
+    if (!visible) { textMoveHandle.style.display = 'none'; return; }
+    const style = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    textMoveHandle.style.display = 'flex';
+    textMoveHandle.style.left = `${rect.right + 20}px`;
+    textMoveHandle.style.top = `${rect.top + rect.height / 2}px`;
+    fontColorInput.value = rgbToHex(style.color);
+    fontSizeInput.value = String(Math.round(parseFloat(style.fontSize) || 40));
+    const computedLineHeight = parseFloat(style.lineHeight);
+    const computedFontSize = parseFloat(style.fontSize) || 40;
+    lineHeightInput.value = String(Number.isFinite(computedLineHeight) ? Math.round((computedLineHeight / computedFontSize) * 10) / 10 : 1.2);
+    const weight = Number(style.fontWeight) || 400;
+    fontWeightSelect.value = String([300,400,500,600,700,800,900].reduce((best,current) => Math.abs(current-weight)<Math.abs(best-weight)?current:best,400));
+    const inlineFamily = el.style.fontFamily;
+    const match = [...fontFamilySelect.options].find(option => option.value === inlineFamily);
+    fontFamilySelect.value = match ? match.value : fontFamilySelect.options[0].value;
+  }
+  duplicateTextBtn.addEventListener('click', event => {
+    event.preventDefault(); event.stopPropagation(); duplicateTextModule(activeElement);
+  });
+  fontFamilySelect.addEventListener('change', () => {
+    if (!isEditableText(activeElement)) return;
+    activeElement.style.fontFamily = fontFamilySelect.value; saveHistory(); markProjectDirty();
+  });
+  fontColorInput.addEventListener('input', () => {
+    if (!isEditableText(activeElement)) return;
+    activeElement.style.color = fontColorInput.value; debounceSaveHistory(); markProjectDirty();
+  });
+  fontSizeInput.addEventListener('input', () => {
+    if (!isEditableText(activeElement)) return;
+    const size = Math.max(8, Math.min(300, Number(fontSizeInput.value) || 8));
+    activeElement.style.fontSize = `${size}px`; debounceSaveHistory(); markProjectDirty();
+  });
+  lineHeightInput.addEventListener('input', () => {
+    if (!isEditableText(activeElement)) return;
+    const lineHeight = Math.max(0.7, Math.min(5, Number(lineHeightInput.value) || 1.2));
+    activeElement.style.lineHeight = String(lineHeight); debounceSaveHistory(); markProjectDirty();
+  });
+  fontWeightSelect.addEventListener('change', () => {
+    if (!isEditableText(activeElement)) return;
+    activeElement.style.fontWeight = fontWeightSelect.value; saveHistory(); markProjectDirty();
+  });
+  let textHandleDragging = false;
+  let textHandleStartX = 0, textHandleStartY = 0, textHandleInitialTx = 0, textHandleInitialTy = 0;
+  textMoveHandle.addEventListener('mousedown', event => {
+    if (!isEditableText(activeElement)) return;
+    textHandleDragging = true; textHandleStartX = event.clientX; textHandleStartY = event.clientY;
+    textHandleInitialTx = parseFloat(activeElement.dataset.tx) || 0; textHandleInitialTy = parseFloat(activeElement.dataset.ty) || 0;
+    event.preventDefault(); event.stopPropagation();
+  });
+  document.addEventListener('mousemove', event => {
+    if (!textHandleDragging || !isEditableText(activeElement)) return;
+    const scale = parseFloat(container.style.getPropertyValue('--scale')) || 1;
+    activeElement.dataset.tx = textHandleInitialTx + (event.clientX - textHandleStartX) / scale;
+    activeElement.dataset.ty = textHandleInitialTy + (event.clientY - textHandleStartY) / scale;
+    updateTransform(activeElement); event.preventDefault();
+  });
+  document.addEventListener('mouseup', () => {
+    if (!textHandleDragging) return;
+    textHandleDragging = false; saveHistory(); markProjectDirty();
+  });
+  function updateTextMoveHandle() {
+    if (!isEditableText(activeElement) || document.body.classList.contains('presentation-mode') || !activeElement.closest('.slide.active')) {
+      textMoveHandle.style.display = 'none'; return;
+    }
+    const rect = activeElement.getBoundingClientRect();
+    textMoveHandle.style.display = 'flex';
+    textMoveHandle.style.left = `${rect.right + 20}px`;
+    textMoveHandle.style.top = `${rect.top + rect.height / 2}px`;
+  }
+  function textHandleLoop() { updateTextMoveHandle(); requestAnimationFrame(textHandleLoop); }
+  textHandleLoop();
+  document.addEventListener('mousedown', (event) => {
+    const text = event.target && event.target.closest && event.target.closest('.custom-text,[contenteditable="true"]');
+    if (isEditableText(text)) setTimeout(() => syncTextStyleControls(text), 0);
+    else if (!event.target.closest('#text-style-controls')) setTimeout(() => syncTextStyleControls(null), 0);
+  });
+  document.getElementById('add-text-btn').addEventListener('click', () => {
+    const texts = slides[currentSlide].querySelectorAll('.custom-text:not(.countdown-timer)');
+    const text = texts[texts.length - 1];
+    if (!text) return;
+    text.setAttribute('contenteditable','true'); setActiveElement(text); text.focus();
+    const range = document.createRange(); range.selectNodeContents(text);
+    const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    syncTextStyleControls(text); renderAssets();
+  });
+  const imageUploadInput=document.getElementById('img-upload-input');
+  imageUploadInput.addEventListener('change',()=>{
+    const before=slides[currentSlide].querySelectorAll('.custom-img').length;
+    let attempts=0;const selectInsertedImage=()=>{
+      const images=slides[currentSlide].querySelectorAll('.custom-img');
+      if(images.length>before){const image=images[images.length-1];setActiveElement(image);renderAssets();showMediaDisplayChoice(image);showToast('图片已插入，请选择显示方式');return;}
+      if(++attempts<30)setTimeout(selectInsertedImage,50);
+    };setTimeout(selectInsertedImage,0);
+  },true);
+  document.getElementById('video-upload-btn').addEventListener('click', () => $('#video-upload-input').click());
+  document.getElementById('html-upload-btn').addEventListener('click', () => $('#html-upload-input').click());
+  document.getElementById('project-import-btn').addEventListener('click', () => $('#project-import-input').click());
+  $('#project-import-input').addEventListener('change', async function(e) {
+    const file=e.target.files[0];this.value='';if(!file)return;
+    try{await importProjectFile(file);}
+    catch(error){console.error(error);updateProjectStatus('导入失败','error');showToast(`导入失败：${error.message||error}`,7000);}
+  });
+  document.getElementById('project-save-btn').addEventListener('click', async () => {
+    try {
+      if (!projectFileHandle) {
+        if (!window.showSaveFilePicker) { document.getElementById('save-btn').click(); return; }
+        projectFileHandle=await window.showSaveFilePicker({suggestedName:'PPT_媒体演示_项目.html',types:[{description:'HTML 演示项目',accept:{'text/html':['.html']}}]});
+      }
+      const permission=await projectFileHandle.queryPermission({mode:'readwrite'});
+      if(permission!=='granted' && await projectFileHandle.requestPermission({mode:'readwrite'})!=='granted')throw new Error('没有文件写入权限');
+      const packageData=buildSafeExportPackage();const writable=await projectFileHandle.createWritable();const chunkSize=4*1024*1024;
+      for(const part of packageData.parts)for(let offset=0;offset<part.length;offset+=chunkSize)await writable.write(part.slice(offset,offset+chunkSize));
+      await writable.close();projectDirty=false;const time=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});updateProjectStatus(`项目已保存 ${time}`,'saved');showToast('项目文件已保存');
+    } catch(error){if(error&&error.name==='AbortError')return;console.error(error);updateProjectStatus('项目保存失败','error');showToast(`项目保存失败：${error.message||error}`);}
+  });
+  document.getElementById('clear-project-btn').addEventListener('click',async()=>{
+    if(!confirm('确定清空本机当前项目吗？\n\n这会删除本机保存的全部页面与素材，且无法撤销。'))return;
+    if(!confirm('请再次确认：真的要清空全部内容吗？'))return;
+    try{await clearLocalProject();}catch(error){console.error(error);showToast(`清空失败：${error.message||error}`);}
+  });
+  const timerIntervals = new WeakMap();
+  function parseTimerInput(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    if (/^\d+$/.test(text)) return Number(text) * 60;
+    const parts = text.split(':').map(v => Number(v));
+    if (parts.some(v => !Number.isFinite(v) || v < 0) || parts.length < 2 || parts.length > 3) return null;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  function formatTimer(ms) {
+    const seconds = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;
+    return h > 0 ? `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  }
+  function paintTimer(timer) {
+    const display = timer.querySelector('.countdown-display');
+    const remaining = Number(timer.dataset.remainingMs || 0);
+    if (display) display.textContent = formatTimer(remaining);
+  }
+  function stopTimer(timer, silent = false) {
+    const id = timerIntervals.get(timer);
+    if (id) clearInterval(id);
+    timerIntervals.delete(timer);
+    if (timer.dataset.timerState === 'running') {
+      const remaining = Math.max(0, Number(timer.dataset.timerEndAt || Date.now()) - Date.now());
+      timer.dataset.remainingMs = String(remaining);
+      timer.dataset.timerState = 'stopped';
+    }
+    delete timer.dataset.timerEndAt;
+    paintTimer(timer);
+    if (!silent) saveHistory();
+  }
+  function startTimer(timer) {
+    const oldId = timerIntervals.get(timer); if (oldId) clearInterval(oldId);
+    let remaining = Number(timer.dataset.remainingMs || timer.dataset.totalMs || 0);
+    if (remaining <= 0) remaining = Number(timer.dataset.totalMs || 0);
+    timer.dataset.remainingMs = String(remaining);
+    timer.dataset.timerEndAt = String(Date.now() + remaining);
+    timer.dataset.timerState = 'running';
+    paintTimer(timer);
+    const id = setInterval(() => {
+      if (!timer.isConnected || timer.dataset.timerState !== 'running') { clearInterval(id); timerIntervals.delete(timer); return; }
+      const left = Math.max(0, Number(timer.dataset.timerEndAt) - Date.now());
+      timer.dataset.remainingMs = String(left);
+      paintTimer(timer);
+      if (left <= 0) stopTimer(timer);
+    }, 100);
+    timerIntervals.set(timer, id);
+  }
+  document.getElementById('add-timer-btn').addEventListener('click', () => {
+    const raw = prompt('请输入倒计时时间。只填数字按分钟计算，也支持 1:30 或 00:01:30。', '5');
+    if (raw === null) return;
+    const seconds = parseTimerInput(raw);
+    if (!seconds || seconds <= 0) { showToast('时间格式无效，请输入例如 5、1:30 或 00:01:30'); return; }
+    const slide = slides[currentSlide];
+    const oldTimer = slide.querySelector('.countdown-timer');
+    if (oldTimer) stopTimer(oldTimer, true);
+    if (oldTimer) oldTimer.remove();
+    const timer = document.createElement('div');
+    timer.className = 'countdown-timer custom-text';
+    timer.dataset.timerState = 'ready'; timer.dataset.totalMs = String(seconds * 1000); timer.dataset.remainingMs = String(seconds * 1000);
+    timer.dataset.tx = 0; timer.dataset.ty = 0; timer.dataset.scale = 1; timer.dataset.rotate = 0;
+    timer.innerHTML = '<div class="countdown-display"></div>';
+    paintTimer(timer); updateTransform(timer); slide.appendChild(timer); setActiveElement(timer); commit();
+    showToast('计时器已加入');
+  });
+  function mediaTransform(el) {
+    const tx = parseFloat(el.dataset.tx) || 0, ty = parseFloat(el.dataset.ty) || 0;
+    const scale = parseFloat(el.dataset.scale) || 1, rotate = parseFloat(el.dataset.rotate) || 0;
+    el.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) scale(${scale}) rotate(${rotate}deg)`;
+  }
+  function insertVideo(file) {
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const box = document.createElement('video');
+      box.src = event.target.result; box.className = 'custom-video'; box.controls = true; box.preload = 'metadata';
+      box.dataset.tx = 0; box.dataset.ty = 0; box.dataset.scale = 1; box.dataset.rotate = 0; mediaTransform(box);
+      slides[currentSlide].appendChild(box); setActiveElement(box); commit(); showMediaDisplayChoice(box); showToast('视频已插入，请选择显示方式');
+    }; reader.readAsDataURL(file);
+  }
+  $('#video-upload-input').addEventListener('change', function(e) { const f = e.target.files[0]; if (f) insertVideo(f); this.value = ''; });
+  $('#html-upload-input').addEventListener('change', function(e) {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const frame = document.createElement('iframe');
+      frame.className = 'custom-html';
+      frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock allow-popups allow-popups-to-escape-sandbox');
+      frame.setAttribute('allow','camera *; microphone *; autoplay *; display-capture *; fullscreen *');
+      frame.setAttribute('allowfullscreen','');
+      frame.srcdoc = event.target.result; frame.title = file.name;
+      frame.dataset.tx = 0; frame.dataset.ty = 0; frame.dataset.scale = 1; frame.dataset.rotate = 0; mediaTransform(frame);
+      slides[currentSlide].appendChild(frame); setActiveElement(frame); commit(); showMediaDisplayChoice(frame); showToast('HTML 已插入，请选择显示方式');
+    }; reader.readAsText(file); this.value = '';
+  });
+  /* Extend selection and drag mechanics to video/HTML without changing originals. */
+  document.addEventListener('mousedown', (e) => {
+    const target = e.target && e.target.closest && e.target.closest('.custom-video,.custom-html');
+    if (!target || document.body.classList.contains('presentation-mode')) return;
+    setActiveElement(target); isDragging = true; dragTarget = target; startX = e.clientX; startY = e.clientY;
+    initialTx = parseFloat(target.dataset.tx)||0; initialTy = parseFloat(target.dataset.ty)||0; target.style.zIndex=100; e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('dblclick', (e) => {
+    const target = e.target && e.target.closest && e.target.closest('.custom-video,.custom-html');
+    if (!target || document.body.classList.contains('presentation-mode')) return;
+    if (confirm('删除这个媒体元素？')) { if (target===activeElement) setActiveElement(null); target.remove(); commit(); }
+  });
+  const priorTransform = updateTransform;
+  updateTransform = function(el) { if (el && (el.classList.contains('custom-video') || el.classList.contains('custom-html'))) mediaTransform(el); else priorTransform(el); };
+  const priorMouseUp = document.onmouseup;
+  document.addEventListener('mouseup', () => { if (dragTarget && (dragTarget.classList.contains('custom-video') || dragTarget.classList.contains('custom-html'))) { dragTarget.style.zIndex=50; } });
+  const nativeAdvanceNext = advanceNext;
+  const nativeAdvancePrev = advancePrev;
+  function fullscreenVideoOn(slide) { return slide && slide.querySelector('.fullscreen-video'); }
+  function stopFullscreenVideo(slide) {
+    const video = fullscreenVideoOn(slide);
+    if (!video) return;
+    video.pause();
+    try { video.currentTime = 0; } catch (_) {}
+    slide.dataset.fullscreenVideoPlaying = 'false';
+  }
+  function startFullscreenVideo(slide) {
+    const video = fullscreenVideoOn(slide);
+    if (!video) return false;
+    video.controls = false;
+    try { video.currentTime = 0; } catch (_) {}
+    slide.dataset.fullscreenVideoPlaying = 'true';
+    const promise = video.play();
+    if (promise && promise.catch) promise.catch(() => showToast('浏览器阻止了自动播放，请再点击一次“下一页”'));
+    return true;
+  }
+  advanceNext = function() {
+    refreshSlides();
+    const current = slides[currentSlide];
+    if (revealNextTextGroup(current)) return;
+    const timer = current && current.querySelector('.countdown-timer');
+    if (timer) {
+      const state = timer.dataset.timerState || 'ready';
+      if (state === 'ready') {
+        startTimer(timer);
+        playPageAudio(current);
+        return;
+      }
+      if (state === 'running') {
+        stopTimer(timer);
+        stopPageAudio();
+        return;
+      }
+      stopPageAudio();
+    }
+    const currentVideo = fullscreenVideoOn(current);
+    if (currentVideo) {
+      stopFullscreenVideo(current);
+      if (currentSlide < slides.length - 1) goToSlide(currentSlide + 1);
+      return;
+    }
+    const nextIndex = currentSlide + 1;
+    if (nextIndex < slides.length && fullscreenVideoOn(slides[nextIndex])) {
+      stopPageAudio();
+      goToSlide(nextIndex);
+      startFullscreenVideo(slides[nextIndex]);
+      return;
+    }
+    if (currentSlide < slides.length - 1) goToSlide(currentSlide + 1);
+  };
+  advancePrev = function() {
+    refreshSlides();
+    const current = slides[currentSlide];
+    stopPageAudio();
+    if (fullscreenVideoOn(current)) stopFullscreenVideo(current);
+    if (currentSlide > 0) goToSlide(currentSlide - 1);
+  };
+  let presentationNavHideTimer = null;
+  function setPresentationNavVisible(visible) {
+    const nav = document.querySelector('.nav-controls'); if (!nav) return;
+    clearTimeout(presentationNavHideTimer);
+    if (visible) nav.classList.add('presentation-nav-visible');
+    else presentationNavHideTimer = setTimeout(() => nav.classList.remove('presentation-nav-visible'), 450);
+  }
+  document.addEventListener('mousemove', event => {
+    if (!document.body.classList.contains('presentation-mode')) return;
+    const inHotCorner = event.clientX >= window.innerWidth - 190 && event.clientY >= window.innerHeight - 120;
+    setPresentationNavVisible(inHotCorner);
+  });
+  const presentationNavHotzone=document.getElementById('presentation-nav-hotzone');
+  presentationNavHotzone.addEventListener('mouseenter',()=>setPresentationNavVisible(true));
+  presentationNavHotzone.addEventListener('mouseleave',event=>{
+    const nav=document.querySelector('.nav-controls');
+    if(nav&&event.relatedTarget&&nav.contains(event.relatedTarget))return;
+    setPresentationNavVisible(false);
+  });
+  document.querySelector('.nav-controls').addEventListener('mouseenter', () => setPresentationNavVisible(true));
+  document.querySelector('.nav-controls').addEventListener('mouseleave', () => setPresentationNavVisible(false));
+  document.addEventListener('fullscreenchange', () => {
+    refreshSlides();
+    if (document.fullscreenElement) {
+      document.querySelector('.nav-controls').classList.remove('presentation-nav-visible');
+      prepareTextSequence(slides[currentSlide]);
+    } else {
+      document.querySelector('.nav-controls').classList.remove('presentation-nav-visible');
+      slides.forEach(slide => resetTextSequence(slide));
+    }
+  });
+  const oldSave = document.getElementById('save-btn');
+  function buildSafeExportPackage() {
+    const rootClone = document.documentElement.cloneNode(true);
+    rootClone.dataset.pptStandalone = 'true';
+    rootClone.dataset.pptExportedAt = new Date().toISOString();
+    const cloneBody = rootClone.querySelector('body');
+    if (cloneBody) cloneBody.classList.remove('presentation-mode');
+    const runtimeUiSelectors=['#toast','#element-toolbar','#rotate-handle','#text-move-handle','#music-toolbar','#media-display-choice'];
+    runtimeUiSelectors.forEach(selector=>{
+      const el=rootClone.querySelector(selector);if(!el)return;
+      el.style.display='none';el.style.opacity='0';el.removeAttribute('data-was-visible');
+      if(selector==='#toast')el.textContent='';
+    });
+    const nav=rootClone.querySelector('.nav-controls');if(nav)nav.classList.remove('presentation-nav-visible');
+    rootClone.querySelectorAll('[data-was-editable="true"]').forEach(el=>{el.setAttribute('contenteditable','true');delete el.dataset.wasEditable;});
+    rootClone.querySelectorAll('.sequence-hidden,.sequence-revealing').forEach(el=>{el.classList.remove('sequence-hidden','sequence-revealing');el.classList.add('sequence-visible');});
+    const originalFrames = [...document.querySelectorAll('iframe.custom-html,iframe.fullscreen-html')];
+    const clonedFrames = [...rootClone.querySelectorAll('iframe.custom-html,iframe.fullscreen-html')];
+    originalFrames.forEach((frame,index) => {
+      const source = runtimeFrameSources.get(frame) || (frame.dataset.runtimeSuspended ? '' : frame.srcdoc);
+      if (source && clonedFrames[index]) clonedFrames[index].srcdoc = source;
+      if (clonedFrames[index]) delete clonedFrames[index].dataset.runtimeSuspended;
+    });
+    const clonedSlides = [...rootClone.querySelectorAll('#presentation-container > .slide')];
+    clonedSlides.forEach((slide,index) => {
+      slide.classList.toggle('active', index === 0);
+      slide.style.setProperty('display', index === 0 ? 'flex' : 'none', 'important');
+      if (index === 0) slide.style.removeProperty('visibility'); else slide.style.setProperty('visibility','hidden','important');
+      slide.style.pointerEvents = index === 0 ? '' : 'none';
+      slide.setAttribute('aria-hidden', index === 0 ? 'false' : 'true');
+      delete slide.dataset.playedInThisVisit;
+      delete slide.dataset.textSequenceStep;
+    });
+    const values = new Map(); let tokenCounter = 0;
+    const escapeAttributeValue = value => String(value)
+      .replace(/&/g,'&amp;')
+      .replace(/"/g,'&quot;')
+      .replace(/\u00a0/g,'&#160;');
+    const register = value => {
+      const token=`__PPT_EXPORT_MEDIA_${++tokenCounter}_${Date.now()}__`;
+      values.set(token,escapeAttributeValue(value));
+      return token;
+    };
+    const originals = [...document.documentElement.querySelectorAll('*')];
+    const copies = [...rootClone.querySelectorAll('*')];
+    originals.forEach((original,index) => {
+      const copy = copies[index]; if (!copy) return;
+      const attributes = ['src','poster','data-audio-data'];
+      attributes.forEach(name => {
+        const value = original.getAttribute(name);
+        if (value && value.length > 4096) copy.setAttribute(name, register(value));
+      });
+      if (original.tagName === 'IFRAME') {
+        const frameIndex = originalFrames.indexOf(original);
+        const source = frameIndex >= 0 ? (runtimeFrameSources.get(original) || original.srcdoc) : original.getAttribute('srcdoc');
+        if (source && source.length > 4096) copy.setAttribute('srcdoc', register(source));
+      }
+    });
+    const serialized = '<!DOCTYPE html>\n' + rootClone.outerHTML;
+    const tokenPattern = /__PPT_EXPORT_MEDIA_\d+_\d+__/g;
+    const parts = []; let cursor = 0; let match;
+    while ((match = tokenPattern.exec(serialized))) {
+      parts.push(serialized.slice(cursor, match.index));
+      parts.push(values.get(match[0]) || '');
+      cursor = match.index + match[0].length;
+    }
+    parts.push(serialized.slice(cursor));
+    return { parts, estimatedChars:parts.reduce((sum,part)=>sum+part.length,0), mediaParts:values.size };
+  }
+  async function writeExportParts(parts, suggestedName) {
+    if (window.showSaveFilePicker) {
+      const handle = await window.showSaveFilePicker({ suggestedName, types:[{description:'HTML 演示文件',accept:{'text/html':['.html']}}] });
+      const writable = await handle.createWritable();
+      const chunkSize = 4 * 1024 * 1024;
+      for (const part of parts) {
+        for (let offset=0; offset<part.length; offset+=chunkSize) await writable.write(part.slice(offset,offset+chunkSize));
+      }
+      await writable.close(); return;
+    }
+    const blob = new Blob(parts,{type:'text/html;charset=utf-8'});
+    const url = URL.createObjectURL(blob); const a=document.createElement('a');
+    a.href=url; a.download=suggestedName; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  async function safeExportPresentation(event) {
+    event.preventDefault(); event.stopImmediatePropagation();
+    stopPageAudio();
+    document.querySelectorAll('.countdown-timer').forEach(timer => resetTimerForReentry(timer));
+    showToast('正在分块导出演示，请稍候…',5000);
+    try {
+      const packageData = buildSafeExportPackage();
+      if (packageData.estimatedChars < 1000) throw new Error(`导出内容异常：${packageData.estimatedChars} 字符`);
+      await writeExportParts(packageData.parts,'PPT_媒体演示_最终版.html');
+      showToast(`导出完成，约 ${(packageData.estimatedChars/1024/1024).toFixed(1)} MB`);
+    } catch (error) {
+      if (error && error.name === 'AbortError') { showToast('已取消导出'); return; }
+      console.error('导出失败:',error); showToast(`导出失败：${error.message || error}` ,6000);
+    }
+  }
+  window.__pptBuildSafeExportPackage = buildSafeExportPackage;
+  oldSave.addEventListener('click', safeExportPresentation, true);
+  document.addEventListener('focusout', (e) => { if (e.target && e.target.matches('[contenteditable="true"]')) { const s=e.target.closest('.slide'); if(s && e.target.matches('h1,h2,strong')) delete s.dataset.pageName; renderRail(); markProjectDirty(); } });
+  let assetRefreshQueued = false;
+  const assetObserver = new MutationObserver(() => {
+    if(suppressAssetRefresh)return;
+    if (assetRefreshQueued) return;
+    assetRefreshQueued = true;
+    requestAnimationFrame(() => { assetRefreshQueued = false; renderAssets(); });
+  });
+  assetObserver.observe(container, { childList:true, subtree:true, attributes:true, attributeFilter:['class','data-audio-data'] });
+  window.refreshCurrentPageAssets = renderAssets;
+  normalizeEmbeddedHTMLFrames();
+  refreshSlides(); slides.forEach((slide,index) => { if(index===currentSlide) resumeSlideRuntime(slide); else suspendSlideRuntime(slide); });
+  installCompactHistory();
+  renderRail();
+  if(LOCAL_PERSISTENCE_ENABLED)restoreLocalProject();
+  else updateProjectStatus(IS_STANDALONE_EXPORT?'独立项目文件':'请手动打开或保存项目',IS_STANDALONE_EXPORT?'saved':'');
+})();
+</script>
+
+</body>
+</html>
