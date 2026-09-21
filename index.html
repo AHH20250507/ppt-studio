@@ -173,15 +173,6 @@ body.presentation-mode .countdown-timer { border:0; }
 #text-move-handle:hover { color:#fff; background:#2f6df6; }
 body.presentation-mode #text-move-handle { display:none!important; }
 .media-selected:not(.fullscreen-cover):not(.fullscreen-video):not(.fullscreen-html) { outline:3px solid #2f6df6!important; outline-offset:4px; }
-#media-display-choice { display:none; position:fixed; right:22px; bottom:82px; z-index:2400; width:250px; padding:14px; border:1px solid rgba(20,30,50,.12); border-radius:16px; background:rgba(250,252,255,.94); box-shadow:0 20px 60px rgba(20,30,50,.22); backdrop-filter:blur(26px); }
-#media-display-choice.visible { display:block; }
-.media-choice-title { margin-bottom:4px; color:#1f2937; font-size:14px; font-weight:700; }
-.media-choice-subtitle { margin-bottom:12px; color:#768195; font-size:11px; line-height:1.45; }
-.media-choice-actions { display:flex; gap:7px; }
-.media-choice-btn { flex:1; border:0; border-radius:10px; padding:9px 8px; cursor:pointer; font-family:inherit; font-size:11px; font-weight:650; color:#354052; background:#edf1f7; }
-.media-choice-btn.primary { color:#fff; background:#2f6df6; }
-.media-choice-btn:hover { transform:translateY(-1px); box-shadow:0 7px 18px rgba(35,55,90,.13); }
-body.presentation-mode #media-display-choice { display:none!important; }
 .asset-delete { flex:0 0 auto; border:0; border-radius:7px; padding:5px 7px; cursor:pointer; color:#d64545; background:rgba(255,255,255,.78); font-family:inherit; font-size:10px; font-weight:600; }
 .asset-delete:hover { color:#fff; background:#e65050; }
 .sequence-text { transition:none; }
@@ -325,11 +316,6 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
       <div class="page-actions"><button class="page-action" id="duplicate-page-btn">复制本页</button><button class="page-action danger" id="delete-page-btn">删除</button></div>
     </aside>
     <button id="page-rail-toggle" title="展开页面栏">☰</button>
-    <div id="media-display-choice">
-      <div class="media-choice-title">素材显示方式</div>
-      <div class="media-choice-subtitle">选择铺满整个页面，或保持可移动、可缩放的普通素材。</div>
-      <div class="media-choice-actions"><button class="media-choice-btn primary" id="media-choice-fill">铺满页面</button><button class="media-choice-btn" id="media-choice-normal">保持普通</button></div>
-    </div>
     <div id="presentation-nav-hotzone" aria-hidden="true"></div>
     <div id="text-move-handle" title="拖动文字位置">✥</div>
 
@@ -1408,15 +1394,8 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
   }
   function isFilledMedia(el) { return el.classList.contains('fullscreen-cover')||el.classList.contains('fullscreen-video')||el.classList.contains('fullscreen-html'); }
   const selectedMediaFillBtn=document.getElementById('selected-media-fill-btn');
-  const mediaDisplayChoice=document.getElementById('media-display-choice');
   let selectedMediaElement=null;
   let suppressAssetRefresh=false;
-  function showMediaDisplayChoice(el){
-    if(!mediaKind(el))return;selectedMediaElement=el;mediaDisplayChoice.classList.add('visible');
-  }
-  function hideMediaDisplayChoice(){mediaDisplayChoice.classList.remove('visible');}
-  document.getElementById('media-choice-fill').addEventListener('click',()=>{if(mediaKind(selectedMediaElement))setMediaFilled(selectedMediaElement,true);hideMediaDisplayChoice();});
-  document.getElementById('media-choice-normal').addEventListener('click',()=>{if(mediaKind(selectedMediaElement)&&isFilledMedia(selectedMediaElement))setMediaFilled(selectedMediaElement,false);hideMediaDisplayChoice();});
   function syncSelectedMediaFillButton(el=activeElement){
     const kind=mediaKind(el);selectedMediaFillBtn.style.display=kind?'flex':'none';
     if(!kind)return;
@@ -1427,7 +1406,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     document.querySelectorAll('.media-selected').forEach(item=>item.classList.remove('media-selected'));
     originalSetActiveElementForMedia(el);
     if(mediaKind(el)){el.classList.add('media-selected');selectedMediaElement=el;}
-    else if(!mediaDisplayChoice.classList.contains('visible'))selectedMediaElement=null;
+    else selectedMediaElement=null;
     syncSelectedMediaFillButton(el);
   };
   function selectedMediaTarget(){
@@ -1865,7 +1844,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     const before=slides[currentSlide].querySelectorAll('.custom-img').length;
     let attempts=0;const selectInsertedImage=()=>{
       const images=slides[currentSlide].querySelectorAll('.custom-img');
-      if(images.length>before){const image=images[images.length-1];setActiveElement(image);renderAssets();showMediaDisplayChoice(image);showToast('图片已插入，请选择显示方式');return;}
+      if(images.length>before){const image=images[images.length-1];setActiveElement(image);renderAssets();showToast('图片已插入');return;}
       if(++attempts<30)setTimeout(selectInsertedImage,50);
     };setTimeout(selectInsertedImage,0);
   },true);
@@ -1973,7 +1952,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
       const box = document.createElement('video');
       box.src = event.target.result; box.className = 'custom-video'; box.controls = true; box.preload = 'metadata';
       box.dataset.tx = 0; box.dataset.ty = 0; box.dataset.scale = 1; box.dataset.rotate = 0; mediaTransform(box);
-      slides[currentSlide].appendChild(box); setActiveElement(box); commit(); showMediaDisplayChoice(box); showToast('视频已插入，请选择显示方式');
+      slides[currentSlide].appendChild(box); setActiveElement(box); commit(); showToast('视频已插入');
     }; reader.readAsDataURL(file);
   }
   $('#video-upload-input').addEventListener('change', function(e) { const f = e.target.files[0]; if (f) insertVideo(f); this.value = ''; });
@@ -1988,7 +1967,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
       frame.setAttribute('allowfullscreen','');
       frame.srcdoc = event.target.result; frame.title = file.name;
       frame.dataset.tx = 0; frame.dataset.ty = 0; frame.dataset.scale = 1; frame.dataset.rotate = 0; mediaTransform(frame);
-      slides[currentSlide].appendChild(frame); setActiveElement(frame); commit(); showMediaDisplayChoice(frame); showToast('HTML 已插入，请选择显示方式');
+      slides[currentSlide].appendChild(frame); setActiveElement(frame); commit(); showToast('HTML 已插入');
     }; reader.readAsText(file); this.value = '';
   });
   /* Extend selection and drag mechanics to video/HTML without changing originals. */
@@ -2107,7 +2086,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     rootClone.dataset.pptExportedAt = new Date().toISOString();
     const cloneBody = rootClone.querySelector('body');
     if (cloneBody) cloneBody.classList.remove('presentation-mode');
-    const runtimeUiSelectors=['#toast','#element-toolbar','#rotate-handle','#text-move-handle','#music-toolbar','#media-display-choice'];
+    const runtimeUiSelectors=['#toast','#element-toolbar','#rotate-handle','#text-move-handle','#music-toolbar'];
     runtimeUiSelectors.forEach(selector=>{
       const el=rootClone.querySelector(selector);if(!el)return;
       el.style.display='none';el.style.opacity='0';el.removeAttribute('data-was-visible');
