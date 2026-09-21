@@ -334,10 +334,10 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     <div id="presentation-container">
 
 <div class="slide studio-slide slide-template active" data-page-name="封面">
-  <div class="cover-kicker" contenteditable="true">PPT STUDIO · HTML SHELL</div>
-  <h1 class="cover-title" contenteditable="true">你的多媒体演示<br>从这里开始</h1>
-  <p class="cover-subtitle" contenteditable="true">新增页面后，在顶部上传图片、视频、HTML 和本页音乐；所有内容会打包到一个可分享的 HTML 文件。</p>
-  <div class="placeholder-card"><div class="placeholder-icon">✦</div><strong contenteditable="true">双击文字编辑，拖拽元素排版</strong><span>点击左侧「＋」新增页面</span></div>
+  <div class="cover-kicker" data-studio-guide="starter" contenteditable="true">PPT STUDIO · HTML SHELL</div>
+  <h1 class="cover-title" data-studio-guide="starter" contenteditable="true">你的多媒体演示<br>从这里开始</h1>
+  <p class="cover-subtitle" data-studio-guide="starter" contenteditable="true">新增页面后，在顶部上传图片、视频、HTML 和本页音乐；所有内容会打包到一个可分享的 HTML 文件。</p>
+  <div class="placeholder-card" data-studio-guide="placeholder"><div class="placeholder-icon">✦</div><strong contenteditable="true">双击文字编辑，拖拽元素排版</strong><span>点击左侧「＋」新增页面</span></div>
 </div>
     </div>
 
@@ -1071,6 +1071,18 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     };
     saveHistory();
   }
+  function normalizedGuideText(value){return String(value||'').replace(/[·•・\s]/g,'').trim();}
+  function cleanupStudioGuides(root){
+    if(!root||!root.querySelectorAll)return 0;
+    let removed=0;
+    root.querySelectorAll('.placeholder-card,[data-studio-guide="placeholder"]').forEach(el=>{el.remove();removed++;});
+    root.querySelectorAll('.cover-kicker,.cover-title,.cover-subtitle,[data-studio-guide="starter"]').forEach(el=>{
+      const text=normalizedGuideText(el.textContent);
+      const isDefault=text==='PPTSTUDIOHTMLSHELL'||text==='你的多媒体演示从这里开始'||text==='新增页面后，在顶部上传图片、视频、HTML和本页音乐；所有内容会打包到一个可分享的HTML文件。';
+      if(isDefault){el.remove();removed++;}
+    });
+    return removed;
+  }
   function projectContainerClone() {
     const clone = container.cloneNode(true);
     const originals = [...container.querySelectorAll('iframe.custom-html,iframe.fullscreen-html')];
@@ -1133,7 +1145,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
       if(!project||!project.html){db.close();updateProjectStatus('新项目','');return false;}
       const requests=(project.assetIds||[]).map(id=>new Promise((resolve,reject)=>{const req=tx.objectStore('assets').get(id);req.onsuccess=()=>resolve([id,req.result]);req.onerror=()=>reject(req.error);}));
       const assetPairs=await Promise.all(requests);await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();assetPairs.forEach(([id,blob])=>{if(blob){localAssetBlobs.set(id,blob);persistedLocalAssetIds.add(id);}});
-      container.innerHTML=project.html;refreshSlides();currentSlide=Math.max(0,Math.min(Number(project.slideIdx)||0,slides.length-1));
+      container.innerHTML=project.html;const removedGuides=cleanupStudioGuides(container);refreshSlides();currentSlide=Math.max(0,Math.min(Number(project.slideIdx)||0,slides.length-1));
       for(const el of container.querySelectorAll('img[data-local-asset-id],video[data-local-asset-id]')){const blob=localAssetBlobs.get(el.dataset.localAssetId);if(blob)el.src=await blobToDataUrl(blob);}
       for(const frame of container.querySelectorAll('iframe[data-local-asset-id]')){const blob=localAssetBlobs.get(frame.dataset.localAssetId);if(blob){const source=await blob.text();frame.srcdoc=source;runtimeFrameSources.set(frame,source);}}
       for(const slide of container.querySelectorAll('[data-local-audio-id]')){const blob=localAssetBlobs.get(slide.dataset.localAudioId);if(blob)slide.dataset.audioData=await blobToDataUrl(blob);}
@@ -1145,7 +1157,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
       updateMusicToolbar();
       historyStack.length=0;
       renderRail({ensureActiveVisible:true});
-      projectDirty=false;updateProjectStatus(`已恢复 · ${slides.length} 页`,'saved');showToast('已恢复上次编辑内容');return true;
+      projectDirty=false;updateProjectStatus(`已恢复 · ${slides.length} 页`,'saved');showToast(removedGuides?'已恢复项目并清理旧指引':'已恢复上次编辑内容');if(removedGuides)setTimeout(scheduleLocalProjectSave,0);return true;
     }catch(error){console.error('本地恢复失败:',error,error&&error.stack);updateProjectStatus(`恢复失败：${error.message||error}`,'error');return false;}finally{localRestoring=false;}
   }
   async function clearLocalProject(){
@@ -1225,6 +1237,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     updateProjectStatus(`正在打开 ${file.name}…`,'unsaved');
     showToast(`正在载入项目：${file.name}`,5000);
     const {fragment,count}=await extractSlidesFromProjectFile(file);
+    cleanupStudioGuides(fragment);
     stopPageAudio();
     document.querySelectorAll('.fullscreen-video,.custom-video').forEach(video=>{try{video.pause();}catch(_){}});
     container.replaceChildren(fragment);
@@ -1283,7 +1296,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     const slide = document.createElement('div');
     slide.className = 'slide studio-slide slide-template';
     slide.dataset.pageName = name;
-    slide.innerHTML = `<div class="placeholder-card"><div class="placeholder-icon">＋</div><strong contenteditable="true">${name}</strong><span contenteditable="true">在顶部插入图片、视频、HTML 或音乐</span></div>`;
+    slide.innerHTML = `<div class="placeholder-card" data-studio-guide="placeholder"><div class="placeholder-icon">＋</div><strong contenteditable="true">${name}</strong><span contenteditable="true">在顶部插入图片、视频、HTML 或音乐</span></div>`;
     return slide;
   }
   function pageName(slide, index) {
@@ -2087,6 +2100,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
   const oldSave = document.getElementById('save-btn');
   function buildSafeExportPackage() {
     const rootClone = document.documentElement.cloneNode(true);
+    cleanupStudioGuides(rootClone);
     rootClone.dataset.pptStandalone = 'true';
     rootClone.dataset.pptExportedAt = new Date().toISOString();
     const cloneBody = rootClone.querySelector('body');
