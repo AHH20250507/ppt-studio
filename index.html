@@ -308,8 +308,9 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
 
     <aside id="page-rail" aria-label="页面管理">
       <div class="rail-title"><span>页面 · <span id="page-count">1</span></span><span style="display:flex;gap:5px"><button id="collapse-page-rail-btn" title="收起页面栏">‹</button><button class="add-page-fab" id="add-page-btn" title="新增页面">＋</button></span></div>
+      <button class="page-action" id="renumber-pages-btn" type="button" style="flex:0 0 auto;width:100%;margin:7px 0" title="保持当前顺序，将页面统一命名为第 1 页、第 2 页……">🔢 重新编号</button>
       <div class="page-selector">
-        <button id="page-selector-btn" type="button" aria-expanded="false"><span id="current-page-label">1 · 封面</span><span class="page-selector-chevron">⌄</span></button>
+        <button id="page-selector-btn" type="button" aria-expanded="false"><span id="current-page-label">1 · 第 1 页</span><span class="page-selector-chevron">⌄</span></button>
         <div id="page-list"></div>
       </div>
       <div class="asset-section"><div class="asset-title"><span>本页素材</span><span id="asset-count">0</span></div><div id="asset-list"></div></div>
@@ -321,12 +322,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
 
     <div id="presentation-container">
 
-<div class="slide studio-slide slide-template active" data-page-name="封面">
-  <div class="cover-kicker" data-studio-guide="starter" contenteditable="true">PPT STUDIO · HTML SHELL</div>
-  <h1 class="cover-title" data-studio-guide="starter" contenteditable="true">你的多媒体演示<br>从这里开始</h1>
-  <p class="cover-subtitle" data-studio-guide="starter" contenteditable="true">新增页面后，在顶部上传图片、视频、HTML 和本页音乐；所有内容会打包到一个可分享的 HTML 文件。</p>
-  <div class="placeholder-card" data-studio-guide="placeholder"><div class="placeholder-icon">✦</div><strong contenteditable="true">双击文字编辑，拖拽元素排版</strong><span>点击左侧「＋」新增页面</span></div>
-</div>
+<div class="slide studio-slide slide-template active" data-page-name="第 1 页"></div>
     </div>
 
     <script>
@@ -559,7 +555,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
                 return;
             }
             
-            const containerScale = parseFloat(document.getElementById('presentation-container').style.getPropertyValue('--scale')) || 1;
+            const containerScale = 1;
             const scale = parseFloat(activeElement.dataset.scale) || 1;
             
             const rect = activeElement.getBoundingClientRect();
@@ -577,10 +573,14 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
             document.getElementById('element-toolbar').style.display = 'flex';
         }
 
+        let editorUiPending = false;
         function uiUpdateLoop() {
-            updateRotateHandlePosition();
-            requestAnimationFrame(uiUpdateLoop);
+            if (editorUiPending) return;
+            editorUiPending = true;
+            requestAnimationFrame(() => { editorUiPending = false; updateRotateHandlePosition(); });
         }
+        ['mousedown','mousemove','mouseup','wheel','input','change','scroll'].forEach(type => document.addEventListener(type, uiUpdateLoop, {passive:true}));
+        window.addEventListener('resize', uiUpdateLoop);
         uiUpdateLoop();
 
         document.addEventListener('mousedown', (e) => {
@@ -607,7 +607,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
                 initialTx = parseFloat(target.dataset.tx) || 0;
                 initialTy = parseFloat(target.dataset.ty) || 0;
                 
-                if(isAbsolute) target.style.zIndex = 100;
+                // Layer order is owned by syncSlideLayerZ, not selection.
                 if (isAbsolute || e.altKey) e.preventDefault();
             } else {
                 if (!e.target.closest('.media-controls') && !e.target.closest('.nav-controls') && !e.target.closest('.ui-btn')) {
@@ -627,7 +627,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
 
             if (!isDragging || !dragTarget) return;
             const containerStyle = document.getElementById('presentation-container').style;
-            const containerScale = parseFloat(containerStyle.getPropertyValue('--scale')) || 1;
+            const containerScale = 1;
             const dx = (e.clientX - startX) / containerScale;
             const dy = (e.clientY - startY) / containerScale;
             
@@ -641,7 +641,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
             if (isRotating) { changed = true; isRotating = false; }
             if (dragTarget && dragTarget.classList) {
                 if (dragTarget.classList.contains('custom-img') || dragTarget.classList.contains('custom-text')) {
-                    dragTarget.style.zIndex = 50; 
+                    // Preserve the assigned layer when a drag finishes.
                 }
                 changed = true;
             }
@@ -1019,19 +1019,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     const token = `m${++historyTokenCounter}`;
     historyTokenByMedia.set(value, token); historyMediaByToken.set(token, value); return token;
   }
-  function compactHistoryHTML() {
-    const clone = projectContainerClone();
-    clone.querySelectorAll('img[src^="data:"],video[src^="data:"]').forEach(el => {
-      const value = el.getAttribute('src'); el.dataset.historySrcToken = historyTokenFor(value); el.removeAttribute('src');
-    });
-    clone.querySelectorAll('.slide[data-audio-data]').forEach(slide => {
-      slide.dataset.historyAudioToken = historyTokenFor(slide.dataset.audioData); delete slide.dataset.audioData;
-    });
-    clone.querySelectorAll('iframe[srcdoc]').forEach(frame => {
-      frame.dataset.historySrcdocToken = historyTokenFor(frame.getAttribute('srcdoc')); frame.removeAttribute('srcdoc');
-    });
-    return clone.innerHTML;
-  }
+  function compactHistoryHTML() { return projectContainerClone('history').innerHTML; }
   function hydrateHistoryMedia(root) {
     root.querySelectorAll('[data-history-src-token]').forEach(el => { const value=historyMediaByToken.get(el.dataset.historySrcToken); if(value)el.setAttribute('src',value); delete el.dataset.historySrcToken; });
     root.querySelectorAll('[data-history-audio-token]').forEach(slide => { const value=historyMediaByToken.get(slide.dataset.historyAudioToken); if(value)slide.dataset.audioData=value; delete slide.dataset.historyAudioToken; });
@@ -1071,16 +1059,30 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     });
     return removed;
   }
-  function projectContainerClone() {
-    const clone = container.cloneNode(true);
-    const originals = [...container.querySelectorAll('iframe.custom-html,iframe.fullscreen-html')];
-    const copies = [...clone.querySelectorAll('iframe.custom-html,iframe.fullscreen-html')];
-    originals.forEach((frame,index) => {
-      const savedSource = runtimeFrameSources.get(frame);
-      if (savedSource && copies[index]) copies[index].srcdoc = savedSource;
-      if (copies[index]) delete copies[index].dataset.runtimeSuspended;
-    });
-    return clone;
+  function projectContainerClone(mode='full') {
+    // Omit large media attributes before constructing the detached DOM.
+    function copyNode(node){
+      if(node.nodeType!==Node.ELEMENT_NODE)return node.cloneNode(false);
+      const copy=document.createElementNS(node.namespaceURI,node.localName);
+      const source=node.tagName==='IFRAME'?(runtimeFrameSources.get(node)||node.getAttribute('srcdoc')||''):'';
+      for(const attr of node.attributes){
+        if(attr.name==='data-runtime-suspended')continue;
+        if(mode==='history'){
+          if(attr.name==='src'&&/^(IMG|VIDEO)$/.test(node.tagName)&&attr.value.startsWith('data:')){copy.dataset.historySrcToken=historyTokenFor(attr.value);continue;}
+          if(attr.name==='data-audio-data'){copy.dataset.historyAudioToken=historyTokenFor(attr.value);continue;}
+          if(attr.name==='srcdoc'&&node.tagName==='IFRAME')continue;
+        }
+        if(mode==='local'&&((attr.name==='src'&&node.dataset.localAssetId)||(attr.name==='srcdoc'&&node.dataset.localAssetId)||(attr.name==='data-audio-data'&&node.dataset.localAudioId)))continue;
+        copy.setAttribute(attr.name,attr.value);
+      }
+      if(source&&!(mode==='local'&&node.dataset.localAssetId)){
+        if(mode==='history')copy.dataset.historySrcdocToken=historyTokenFor(source);
+        else copy.setAttribute('srcdoc',source);
+      }
+      node.childNodes.forEach(child=>copy.appendChild(copyNode(child)));
+      return copy;
+    }
+    return copyNode(container);
   }
   function updateProjectStatus(text, state = '') {
     const status = document.getElementById('project-status'); if (!status) return;
@@ -1107,11 +1109,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     return used;
   }
   function buildLocalProjectHTML(){
-    const clone=projectContainerClone();
-    clone.querySelectorAll('img[data-local-asset-id],video[data-local-asset-id]').forEach(el=>el.removeAttribute('src'));
-    clone.querySelectorAll('iframe[data-local-asset-id]').forEach(el=>el.removeAttribute('srcdoc'));
-    clone.querySelectorAll('[data-local-audio-id]').forEach(slide=>delete slide.dataset.audioData);
-    return clone.innerHTML;
+    return projectContainerClone('local').innerHTML;
   }
   async function saveLocalProjectNow(){
     if(!LOCAL_PERSISTENCE_ENABLED||localRestoring)return false;if(localSaveRunning){localSavePending=true;return false;}localSaveRunning=true;updateProjectStatus('正在保存到本机…','unsaved');
@@ -1284,7 +1282,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     const slide = document.createElement('div');
     slide.className = 'slide studio-slide slide-template';
     slide.dataset.pageName = name;
-    slide.innerHTML = `<div class="placeholder-card" data-studio-guide="placeholder"><div class="placeholder-icon">＋</div><strong contenteditable="true">${name}</strong><span contenteditable="true">在顶部插入图片、视频、HTML 或音乐</span></div>`;
+    // New pages intentionally contain no onboarding or cover content.
     return slide;
   }
   function pageName(slide, index) {
@@ -1300,6 +1298,11 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     list.classList.toggle('open', open);
   }
+  document.getElementById('renumber-pages-btn').addEventListener('click',()=>{
+    refreshSlides();saveHistory();
+    slides.forEach((slide,index)=>{slide.dataset.pageName=`第 ${index+1} 页`;slide.dataset.pageNameMode='numbered';});
+    commit();showToast(`已按当前顺序重新编号，共 ${slides.length} 页`);
+  });
   $('#page-selector-btn').addEventListener('click', (event) => {
     event.stopPropagation();
     setPageSelectorOpen(!$('#page-list').classList.contains('open'));
@@ -1408,6 +1411,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     if(mediaKind(el)){el.classList.add('media-selected');selectedMediaElement=el;}
     else selectedMediaElement=null;
     syncSelectedMediaFillButton(el);
+    uiUpdateLoop();textHandleLoop();
   };
   function selectedMediaTarget(){
     const candidates=[selectedMediaElement,activeElement];
@@ -1455,7 +1459,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     if (el.classList.contains('custom-video')) return `视频 ${index + 1}`;
     if (el.classList.contains('custom-html')) return `HTML ${index + 1}`;
     if (el.classList.contains('custom-text') || el.getAttribute('contenteditable') === 'true') {
-      const text = (el.innerText || el.textContent || '').trim().replace(/\s+/g,' ');
+      const text = (el.textContent || '').trim().replace(/\s+/g,' ');
       return text ? (text.length > 12 ? text.slice(0,12) + '…' : text) : '';
     }
     return `素材 ${index + 1}`;
@@ -1477,7 +1481,8 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     if(!slide)return;
     [...slide.children].forEach(child=>{delete child.dataset.childLayerMax;if(!child.matches('.custom-img,.custom-video,.custom-html,.custom-text,.countdown-timer,.fullscreen-cover,.fullscreen-video,.fullscreen-html,[contenteditable="true"]'))child.style.removeProperty('z-index');});
     const layerItems=[...new Set([...slide.querySelectorAll('.custom-img,.custom-video,.custom-html,.custom-text,.countdown-timer,.fullscreen-cover,.fullscreen-video,.fullscreen-html,[contenteditable="true"]')])];
-    layerItems.forEach((item,index)=>{if(!item.dataset.layerOrder)item.dataset.layerOrder=String(index+1);const z=100+Number(item.dataset.layerOrder||index+1);item.style.setProperty('z-index',String(z),'important');if(item.parentElement!==slide){const direct=item.closest('.slide > *');if(direct&&direct!==item){const current=Number(direct.dataset.childLayerMax||0);if(z>current){direct.dataset.childLayerMax=String(z);direct.style.setProperty('z-index',String(z),'important');}}}});
+    let nextLayer=layerItems.reduce((max,item)=>Math.max(max,Number(item.dataset.layerOrder)||0),0);
+    layerItems.forEach((item)=>{if(!item.dataset.layerOrder)item.dataset.layerOrder=String(++nextLayer);const z=100+Number(item.dataset.layerOrder);if(item.style.getPropertyValue('z-index')!==String(z)||item.style.getPropertyPriority('z-index')!=='important')item.style.setProperty('z-index',String(z),'important');if(item.parentElement!==slide){const direct=item.closest('.slide > *');if(direct&&direct!==item){const current=Number(direct.dataset.childLayerMax||0);if(z>current){direct.dataset.childLayerMax=String(z);direct.style.setProperty('z-index',String(z),'important');}}}});
   }
   let draggedLayerElement=null;
   function clearLayerDropIndicators(){document.querySelectorAll('.asset-row').forEach(row=>row.classList.remove('asset-dragging','asset-drop-before','asset-drop-after'));}
@@ -1509,7 +1514,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     syncSlideLayerZ(slide);
     const elements = [...new Set([...slide.querySelectorAll('.custom-img,.custom-video,.custom-html,.custom-text,.countdown-timer,.fullscreen-cover,.fullscreen-video,.fullscreen-html,[contenteditable="true"]')])].filter(el => {
       const isText = el.classList.contains('custom-text') || el.getAttribute('contenteditable') === 'true';
-      return !isText || el.classList.contains('countdown-timer') || Boolean((el.innerText || el.textContent || '').trim());
+      return !isText || el.classList.contains('countdown-timer') || Boolean((el.textContent || '').trim());
     }).sort((a,b)=>Number(b.dataset.layerOrder||0)-Number(a.dataset.layerOrder||0));
     const total = elements.length + (slide.dataset.audioData ? 1 : 0);
     $('#asset-count').textContent = total;
@@ -1805,7 +1810,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
   });
   document.addEventListener('mousemove', event => {
     if (!textHandleDragging || !isEditableText(activeElement)) return;
-    const scale = parseFloat(container.style.getPropertyValue('--scale')) || 1;
+    const scale = 1; // Canvas is viewport-sized and is not CSS-scaled.
     activeElement.dataset.tx = textHandleInitialTx + (event.clientX - textHandleStartX) / scale;
     activeElement.dataset.ty = textHandleInitialTy + (event.clientY - textHandleStartY) / scale;
     updateTransform(activeElement); event.preventDefault();
@@ -1823,7 +1828,10 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     textMoveHandle.style.left = `${rect.right + 20}px`;
     textMoveHandle.style.top = `${rect.top + rect.height / 2}px`;
   }
-  function textHandleLoop() { updateTextMoveHandle(); requestAnimationFrame(textHandleLoop); }
+  let textHandleFrame=0;
+  function textHandleLoop(){if(textHandleFrame)return;textHandleFrame=requestAnimationFrame(()=>{textHandleFrame=0;updateTextMoveHandle();});}
+  ['mousedown','mousemove','mouseup','wheel','input','change','scroll'].forEach(type=>document.addEventListener(type,textHandleLoop,{passive:true}));
+  window.addEventListener('resize',textHandleLoop);
   textHandleLoop();
   document.addEventListener('mousedown', (event) => {
     const text = event.target && event.target.closest && event.target.closest('.custom-text,[contenteditable="true"]');
@@ -1975,7 +1983,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
     const target = e.target && e.target.closest && e.target.closest('.custom-video,.custom-html');
     if (!target || document.body.classList.contains('presentation-mode')) return;
     setActiveElement(target); isDragging = true; dragTarget = target; startX = e.clientX; startY = e.clientY;
-    initialTx = parseFloat(target.dataset.tx)||0; initialTy = parseFloat(target.dataset.ty)||0; target.style.zIndex=100; e.preventDefault(); e.stopImmediatePropagation();
+    initialTx = parseFloat(target.dataset.tx)||0; initialTy = parseFloat(target.dataset.ty)||0; e.preventDefault(); e.stopImmediatePropagation();
   }, true);
   document.addEventListener('dblclick', (e) => {
     const target = e.target && e.target.closest && e.target.closest('.custom-video,.custom-html');
@@ -1984,8 +1992,7 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
   });
   const priorTransform = updateTransform;
   updateTransform = function(el) { if (el && (el.classList.contains('custom-video') || el.classList.contains('custom-html'))) mediaTransform(el); else priorTransform(el); };
-  const priorMouseUp = document.onmouseup;
-  document.addEventListener('mouseup', () => { if (dragTarget && (dragTarget.classList.contains('custom-video') || dragTarget.classList.contains('custom-html'))) { dragTarget.style.zIndex=50; } });
+  // Images, video and HTML all preserve their logical layer while dragging.
   const nativeAdvanceNext = advanceNext;
   const nativeAdvancePrev = advancePrev;
   function fullscreenVideoOn(slide) { return slide && slide.querySelector('.fullscreen-video'); }
@@ -2180,15 +2187,19 @@ body.presentation-mode #page-rail, body.presentation-mode .help-badge { display:
   }
   window.__pptBuildSafeExportPackage = buildSafeExportPackage;
   oldSave.addEventListener('click', safeExportPresentation, true);
-  document.addEventListener('focusout', (e) => { if (e.target && e.target.matches('[contenteditable="true"]')) { const s=e.target.closest('.slide'); if(s && e.target.matches('h1,h2,strong')) delete s.dataset.pageName; renderRail(); markProjectDirty(); } });
+  document.addEventListener('focusout', (e) => { if (e.target && e.target.matches('[contenteditable="true"]')) { const s=e.target.closest('.slide'); if(s && s.dataset.pageNameMode!=='numbered' && e.target.matches('h1,h2,strong')) delete s.dataset.pageName; renderRail(); markProjectDirty(); } });
+  document.addEventListener('mouseup',()=>{if(isDragging||isRotating)queueMicrotask(markProjectDirty);},true);
+  container.addEventListener('input',()=>{markProjectDirty();});
   let assetRefreshQueued = false;
-  const assetObserver = new MutationObserver(() => {
+  const assetObserver = new MutationObserver(records => {
     if(suppressAssetRefresh)return;
+    const stableClass=value=>String(value||'').split(/\s+/).filter(name=>name&&!/^(media-selected|active|sequence-(hidden|visible|revealing))$/.test(name)).sort().join(' ');
+    if(!records.some(record=>record.type!=='attributes'||record.attributeName!=='class'||stableClass(record.oldValue)!==stableClass(record.target.className)))return;
     if (assetRefreshQueued) return;
     assetRefreshQueued = true;
     requestAnimationFrame(() => { assetRefreshQueued = false; renderAssets(); });
   });
-  assetObserver.observe(container, { childList:true, subtree:true, attributes:true, attributeFilter:['class','data-audio-data'] });
+  assetObserver.observe(container, { childList:true, subtree:true, attributes:true, attributeOldValue:true, attributeFilter:['class','data-audio-data'] });
   window.refreshCurrentPageAssets = renderAssets;
   normalizeEmbeddedHTMLFrames();
   refreshSlides(); slides.forEach((slide,index) => { if(index===currentSlide) resumeSlideRuntime(slide); else suspendSlideRuntime(slide); });
