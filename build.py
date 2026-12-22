@@ -1,6 +1,7 @@
 """Build the offline-capable page using only the Python standard library."""
 
 import sys
+from base64 import b64encode
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
@@ -20,6 +21,7 @@ js = "\n".join(
         "inspector",
         "editing",
         "media",
+        "music",
         "show",
         "app",
     ]
@@ -27,6 +29,10 @@ js = "\n".join(
 assert "</script" not in js.lower()
 page = (
     read("shell.html")
+    .replace(
+        "{{MARK}}",
+        "data:image/svg+xml;base64," + b64encode(read("mark.svg").encode()).decode(),
+    )
     .replace("/* STYLES */", read("studio.css"))
     .replace("/* APP */", js)
 )

@@ -1,6 +1,4 @@
-const sounds = new Map(),
-  fading = new Set(),
-  timecodes = new Map();
+const timecodes = new Map();
 let silenced = false,
   clock = null,
   tickId = 0,
@@ -11,7 +9,7 @@ let silenced = false,
   repeat = false,
   autoId,
   waitingVideos = [],
-  barId,
+  hintId,
   jumpCode = "",
   jumpId,
   inkMode = "",
@@ -20,92 +18,8 @@ let silenced = false,
   penColor = "#ff453a";
 const videoNodes = () =>
   [...nodes.values()].filter((n) => n.tagName === "VIDEO");
-function volume(o) {
-  return silenced
-    ? 0
-    : (o.track.volume / 100) *
-        (o.track.duck && videoNodes().some((v) => !v.paused && !v.muted)
-          ? 0.2
-          : 1);
-}
-function duck() {
-  for (const o of sounds.values()) if (!o.fader) o.el.volume = volume(o);
-}
-function fadeSound(o, out = false) {
-  clearInterval(o.fader);
-  o.fader = 0;
-  const start = performance.now(),
-    from = o.el.volume;
-  const ms = (o.track.fade || 0) * 1000;
-  function advance() {
-    const t = ms ? Math.min(1, (performance.now() - start) / ms) : 1;
-    o.el.volume = clamp(from + ((out ? 0 : volume(o)) - from) * t, 0, 1);
-    if (t >= 1) {
-      clearInterval(o.fader);
-      o.fader = 0;
-      if (out) {
-        o.el.pause();
-        fading.delete(o);
-      }
-    }
-  }
-  if (out) fading.add(o);
-  if (ms) o.fader = setInterval(advance, 40);
-  advance();
-}
-function stopSound(key, gradual = false) {
-  const o = sounds.get(key);
-  if (!o) return;
-  sounds.delete(key);
-  if (gradual) fadeSound(o, true);
-  else {
-    clearInterval(o.fader);
-    o.el.pause();
-  }
-}
-function playSound(t) {
-  if (!t || !media.has(t.asset)) return;
-  let o = sounds.get(t.page);
-  if (!o) {
-    const el = new Audio(url(t.asset));
-    el.volume = t.fade ? 0 : clamp(t.volume / 100, 0, 1);
-    el.loop = t.loop;
-    el.currentTime = t.offset || 0;
-    o = { el, track: t };
-    sounds.set(t.page, o);
-  }
-  o.el.play().catch((e) => {
-    if (e.name !== "AbortError") toast("音乐未能播放，请点击音乐控制重试");
-  });
-  fadeSound(o);
-}
-const syncMusic = (t) =>
-  t &&
-  (t.sync ??
-    (t.scope === "page" &&
-      pg().items.some((e) => e.type === "timer" && !e.hidden)));
-function enterAudio() {
-  const list = D.tracks.filter(
-    (t) =>
-      t.scope === "global" ||
-      t.page === pg().id ||
-      (t.scope === "range" &&
-        idx >= indexOfPage(t.page) &&
-        idx <= indexOfPage(t.to)),
-  );
-  for (const k of sounds.keys())
-    if (!list.some((t) => t.page === k)) stopSound(k, true);
-  for (const t of list)
-    if (!sounds.has(t.page) && !(t.page === pg().id && syncMusic(t)))
-      playSound(t);
-}
 function stopMedia() {
-  for (const key of sounds.keys()) stopSound(key);
-  for (const o of fading) {
-    clearInterval(o.fader);
-    o.el.pause();
-  }
-  fading.clear();
+  stopMusic();
   videoNodes().forEach((v) => v.pause());
   clearTimeout(tickId);
   clearTimeout(autoId);
@@ -199,7 +113,10 @@ function paintClock(e) {
       clock.state = "done";
       clock.value = e.seconds * 1000;
       n.dataset.timerState = "done";
-      if (syncMusic(mainTrack())) stopSound(pg().id, true);
+      if (syncMusic(mainTrack())) {
+        stopSound(pg().id, true);
+        playbar();
+      }
       if (auto) planAuto(650);
       return;
     }
@@ -216,12 +133,16 @@ function toggleClock(reset = false) {
   if (reset) {
     newClock(e);
     if (syncMusic(t)) stopSound(t.page);
+    playbar();
     return;
   }
   if (clock.state === "running") {
     clock.value = elapsed();
     clock.state = "paused";
-    if (syncMusic(t)) sounds.get(t.page)?.el.pause();
+    if (syncMusic(t)) {
+      sounds.get(t.page)?.el.pause();
+      playbar();
+    }
   } else {
     clock.start = performance.now();
     clock.state = "running";
@@ -295,14 +216,14 @@ function planAuto(ms) {
   if (!present || !auto) return;
   autoId = setTimeout(
     () => {
-      if (shell.modal.open) return planAuto(500);
+      if (shell.modal.open || waitingForSong()) return planAuto(500);
       if (timerHere()?.up && clock?.state === "running") return nextPage();
       if (
         videoNodes().some((v) => !v.paused && !v.loop) ||
         (clock?.state === "running" && !timerHere()?.up)
       )
         return planAuto(500);
-      advance();
+      advance(true);
       if (auto) planAuto();
     },
     ms ?? (pg().secs || 8) * 1000,
@@ -310,6 +231,7 @@ function planAuto(ms) {
 }
 function goShow(k, remember = true) {
   if (k < 0 || k >= D.pages.length) return;
+  setShowTools(false);
   if (remember && idx !== k) {
     trail.push(idx);
     if (trail.length > 200) trail.shift();
@@ -357,8 +279,9 @@ function goShow(k, remember = true) {
   playbar();
   planAuto();
 }
-function advance() {
+function advance(automatic = false) {
   if (!present) return navigate(idx + 1);
+  if (!automatic && advanceMusic()) return;
   if (step < steps.length - 1) {
     reveal(1);
     playbar();
@@ -394,7 +317,7 @@ function backStep() {
   goShow(locate(idx - 1, -1));
 }
 act.prev = backStep;
-act.next = advance;
+act.next = () => advance();
 function perform(e) {
   const item = find(e.target);
   switch (e.action) {
@@ -428,9 +351,8 @@ function perform(e) {
         : nodes.get(item.id).pause();
     case "music": {
       const t = D.tracks.find((t) => t.page === e.target);
-      if (!t) return;
-      const a = sounds.get(t.page)?.el;
-      return a && !a.paused ? a.pause() : playSound(t);
+      if (t) toggleMusic(t);
+      return;
     }
     case "timer":
       return toggleClock();
@@ -475,13 +397,13 @@ function startShow(at = idx, loop = false) {
     .requestFullscreen?.()
     .catch(() => toast("当前为窗口放映，按 Esc 返回"));
   goShow(start < 0 ? locate(0, 1) : start, false);
-  showBar(1400);
 }
 function exitShow() {
   if (!present) return;
   stopMedia();
   silenced = false;
   auto = repeat = present = false;
+  setShowTools(false);
   setInk("");
   clearInk();
   clearTimeout(jumpId);
@@ -520,6 +442,7 @@ document.addEventListener("fullscreenchange", () => {
 act.autoPlay = () => {
   auto = !auto;
   repeat = auto;
+  if (auto) enterAudio(false);
   playbar();
   planAuto();
 };
@@ -532,6 +455,7 @@ act.mute = () => {
   playbar();
 };
 function blank(c) {
+  setShowTools(false);
   const s = $("#shade");
   s.style.display =
     s.style.display === "block" && s.style.background === c ? "none" : "block";
@@ -540,31 +464,68 @@ function blank(c) {
 act.black = () => blank("black");
 act.white = () => blank("white");
 $("#shade").onclick = () => ($("#shade").style.display = "none");
+const showTools = $("#show-tools"),
+  showToggle = $("#show-toggle");
+showToggle.innerHTML = icon("more", 19);
+function setShowTools(open) {
+  clearTimeout(hintId);
+  showToggle.classList.remove("hinted");
+  showToggle.setAttribute("aria-expanded", String(open));
+  showTools.hidden = !open;
+  if (open) playbar();
+}
+showToggle.onclick = (ev) => {
+  if (ev.detail) showToggle.blur();
+  setShowTools(showTools.hidden);
+};
+// The transparent outside target also protects the slide from an accidental
+// advance, drawing stroke or iframe click when dismissing the controls.
+showTools.onclick = (ev) => {
+  if (ev.target === showTools) setShowTools(false);
+};
 function playbar() {
+  if (showTools.hidden) return;
   const k = timerHere();
   $("#playbar").innerHTML =
-    ib("prev", "left", "上一步") +
-    btn("overview", `${idx + 1} / ${D.pages.length}`, "grid", "目录") +
-    ib("next", "right", "下一步") +
-    sep +
+    `<div class="show-nav">${ib("prev", "left", "上一步")}${btn("overview", `${idx + 1} / ${D.pages.length}`, "grid", "目录")}${ib("next", "right", "下一步")}</div>` +
+    showMusicControls() +
     (k
-      ? ib("clock", "timer", "开始或暂停计时") +
-        ib("reset", "rotate", "重置计时器")
+      ? btn("clock", "开始 / 暂停", "timer", "开始或暂停计时") +
+        btn("reset", "重置计时", "rotate", "重置计时器")
       : "") +
-    btn("laser", "激光笔", "", "激光笔 L", inkMode === "laser" ? "on" : "") +
+    btn(
+      "laser",
+      "激光笔",
+      "laser",
+      "激光笔 L",
+      inkMode === "laser" ? "on" : "",
+    ) +
     btn("pen", "画笔", "pen", "画笔 P", inkMode === "pen" ? "on" : "") +
     (inkMode === "pen"
-      ? `<input aria-label="画笔颜色" type="color" id="pen-color" value="${penColor}">` +
+      ? `<div class="show-pen"><input aria-label="画笔颜色" type="color" id="pen-color" value="${penColor}">` +
         ib("erase", "delete", "清除批注") +
-        btn("retain", retainInk ? "保留批注" : "翻页清除")
+        btn("retain", retainInk ? "保留批注" : "翻页清除") +
+        "</div>"
       : "") +
-    btn("mute", silenced ? "取消静音" : "静音") +
+    btn(
+      "mute",
+      silenced ? "取消静音" : "静音",
+      "mute",
+      "切换静音 M",
+      silenced ? "on" : "",
+    ) +
+    btn(
+      "autoPlay",
+      auto ? "停止轮播" : "轮播",
+      "rotate",
+      "切换轮播",
+      auto ? "on" : "",
+    ) +
     (pg().items.some((e) => e.type === "html")
-      ? ib("refreshWeb", "rotate", "重新加载互动网页")
+      ? btn("refreshWeb", "重新加载互动网页", "rotate")
       : "") +
-    btn("black", "黑屏") +
-    btn("autoPlay", auto ? "停止轮播" : "轮播") +
-    ib("exit", "close", "结束放映");
+    btn("black", "黑屏", "blank", "黑屏 B") +
+    btn("exit", "结束放映", "close");
   const c = $("#pen-color");
   if (c) c.oninput = () => (penColor = c.value);
 }
@@ -572,16 +533,13 @@ act.refreshWeb = () => {
   for (const n of nodes.values())
     if (n.tagName === "IFRAME") n.srcdoc = n.srcdoc;
 };
-$("#bar-edge").onpointerdown = () => showBar();
-function showBar(ms = 2100) {
+document.addEventListener("pointermove", (e) => {
   if (!present) return;
-  $("#playbar").classList.add("visible");
-  clearTimeout(barId);
-  barId = setTimeout(() => $("#playbar").classList.remove("visible"), ms);
-}
-document.addEventListener("mousemove", (e) => {
-  if (!present) return;
-  if (e.clientY > innerHeight - 90) showBar();
+  if (showTools.hidden && !drawing && e.pointerType !== "touch") {
+    showToggle.classList.add("hinted");
+    clearTimeout(hintId);
+    hintId = setTimeout(() => showToggle.classList.remove("hinted"), 1600);
+  }
   if (inkMode === "laser")
     Object.assign($("#laser").style, {
       left: e.clientX + "px",
@@ -631,6 +589,31 @@ ink.onpointermove = (ev) => {
 ink.onlostpointercapture = () => (drawing = false);
 function showKeys(ev) {
   const k = ev.key.toLowerCase();
+  if (
+    ev.target.matches("#playbar input[type=range]") &&
+    /^(arrow|home|end|page)/.test(k)
+  )
+    return false;
+  if (
+    (k === "enter" || k === " ") &&
+    ev.target.closest("#show-toggle, #playbar")
+  )
+    return false;
+  if (k === "arrowdown" && !ev.repeat) {
+    const t = mainTrack(),
+      audio = sounds.get(pg().id)?.el;
+    if (
+      t?.stopOnDown &&
+      t.scope === "page" &&
+      musicMode(t) === "auto" &&
+      audio &&
+      !audio.ended
+    ) {
+      finishMusic(t);
+      if (auto) act.autoPlay();
+      return true;
+    }
+  }
   if (/^\d$/.test(k)) {
     jumpCode = (jumpCode + k).slice(-5);
     $("#jump").textContent = "跳至 " + jumpCode + " 页";
@@ -648,7 +631,8 @@ function showKeys(ev) {
     return true;
   }
   if (k === "escape") {
-    if (inkMode) setInk("");
+    if (!showTools.hidden) setShowTools(false);
+    else if (inkMode) setInk("");
     else exitShow();
     return true;
   }

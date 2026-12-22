@@ -254,6 +254,7 @@ function liveNode(e) {
     if (url(e.asset)) n.src = url(e.asset);
     n.onplay = duck;
     n.onpause = duck;
+    n.onvolumechange = duck;
     n.onended = () => videoEnd(n.model, n);
     n.ontimeupdate = () => {
       const e = n.model;
@@ -488,12 +489,41 @@ function scheduleThumb() {
     if (b) preview(b, pg());
   }, 180);
 }
+function mediaBadges(p, track) {
+  const badge = (kind, label) =>
+    `<span class="media-badge ${kind}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${icon(kind, 14)}</span>`;
+  const music = track
+    ? badge(
+        "note",
+        `${track.scope === "global" ? "全局音乐" : track.scope === "range" ? "跨页音乐" : "本页音乐"}：${track.label || "音乐"}（${musicModes[musicMode(track, p)]}${track.stopOnDown ? "，按 ↓ 停止" : ""}）`,
+      )
+    : "";
+  const videos = p.items.filter((e) => e.type === "video").length;
+  return music + (videos ? badge("video", `本页有 ${videos} 个视频`) : "");
+}
+function pageCaption(p) {
+  const name = p.name?.trim() || "";
+  return /^第\s*[0-9一二三四五六七八九十百千万零〇两]+\s*页(?: 副本)*$/.test(
+    name,
+  )
+    ? ""
+    : name;
+}
 function pageRows(grid = false) {
+  const tracks = new Map(D.tracks.map((t) => [t.page, t]));
   return D.pages
-    .map(
-      (p, i) =>
-        `<div role="button" tabindex="0" class="page-thumb ${i === idx ? "active" : ""} ${p.skip ? "skipped" : ""}" draggable="true" data-page="${i}" title="${esc(pageTitle(p, i))}"><small>${i + 1}</small>${!listMode || grid ? `<div class="preview" data-thumb="${p.id}"></div>` : ""}<span class="pname">${esc(pageTitle(p, i))}</span>${p.skip ? icon("hide", 13) : ""}</div>`,
-    )
+    .map((p, i) => {
+      const name = esc(pageCaption(p));
+      const thumb =
+        !listMode || grid
+          ? `<div class="preview" data-thumb="${p.id}"></div>`
+          : "";
+      const badges =
+        mediaBadges(p, tracks.get(p.id)) + (p.skip ? icon("hide", 13) : "");
+      return `<div role="button" tabindex="0" class="page-thumb ${i === idx ? "active" : ""} ${p.skip ? "skipped" : ""}" draggable="true" data-page="${i}">
+      <div class="page-meta"><small>${i + 1}</small>${badges}</div>${thumb}
+      ${name ? `<span class="pname" title="${name}">${name}</span>` : ""}</div>`;
+    })
     .join("");
 }
 let lastPageRows = "",
@@ -569,8 +599,9 @@ function render() {
     layers();
     inspector();
     syncUndo();
-    $("#name").textContent = D.name;
-    document.title = D.name + " · PPT Studio";
+    const title = D.name === UNTITLED ? "" : D.name;
+    $("#name").textContent = title;
+    document.title = title ? `${title} · PPT Studio` : "PPT Studio";
   }
   layout();
   paint();

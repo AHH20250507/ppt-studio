@@ -291,6 +291,9 @@ def check_media(p):
         "HTML 测试"
     )
     expect(p.locator(".trackBtn")).to_contain_text("2s.wav")
+    expect(p.locator("#page-list .media-badge.note")).to_have_count(1)
+    expect(p.locator("#page-list .media-badge.video")).to_have_count(1)
+    expect(p.locator("#page-list .preview .media-badge")).to_have_count(0)
     expect(p.locator(ACTIVE + ".custom-text")).to_have_text("Hello </script> & 你好")
 
 
@@ -314,6 +317,7 @@ def test_media(browser, second, folder):
     button(p, "interact")
     upload(p, "video", video(p))
     button(p, "fill")
+    expect(p.locator(ACTIVE + "video")).to_have_css("object-fit", "contain")
     upload(p, "audio", audio(1))
     saved(p)
     upload(p, "audio", audio(2))
@@ -325,8 +329,12 @@ def test_media(browser, second, folder):
     menu(p, "tools", "check")
     expect(p.locator("#modal")).to_contain_text("0 项提示")
     button(p, "close", "#modal")
+    watch_music(p)
     button(p, "play")
     expect(p.locator(ACTIVE + "video")).to_have_js_property("paused", False)
+    p.wait_for_function("tracks.length===1 && tracks[0].volume < .2")
+    p.locator(ACTIVE + "video").evaluate("v=>v.muted=true")
+    p.wait_for_function("tracks[0].volume > .8")
     p.keyboard.press("Escape")
     expect(p.locator(ACTIVE + "video")).to_have_js_property("paused", True)
     edit = export(p, folder, "saveAs")
@@ -436,11 +444,15 @@ def test_file(browser):
     p.close()
 
 
-def test_music(browser):
-    p = open_app(browser)
+def watch_music(p):
     p.evaluate(
         """()=>{window.tracks=[];window.Audio=class extends Audio {constructor(url){super(url);tracks.push(this)}}}"""
     )
+
+
+def test_music(browser):
+    p = open_app(browser)
+    watch_music(p)
     upload(p, "audio", audio(6))
     button(p, "music", "#inspector")
     p.locator("[name=scope]").select_option("global")
@@ -459,7 +471,7 @@ def test_music(browser):
     button(p, "prev", "#page-controls")
     button(p, "music", "#inspector")
     p.locator("[name=scope]").select_option("page")
-    p.locator("[name=sync]").check()
+    p.locator("[name=mode]").select_option("timer")
     submit(p)
     button(p, "timer")
     submit(p)
@@ -473,6 +485,273 @@ def test_music(browser):
     assert p.evaluate("!tracks[1].paused")
     p.keyboard.press("r")
     assert p.evaluate("tracks[1].paused")
+    p.close()
+
+
+def test_music_steps(browser):
+    p = open_app(browser)
+    upload(p, "audio", audio(12))
+    expect(p.locator("#page-list .media-badge.note")).to_be_visible()
+    button(p, "add")
+    button(p, "prev", "#page-controls")
+    button(p, "music", "#inspector")
+    scope = p.locator("[name=scope]")
+    mode = p.locator("[name=mode]")
+    end = p.locator("[name=ending]")
+    expect(p.locator("#music-time")).to_contain_text("00:12")
+    p.locator("[name=offset]").fill("12")
+    assert not p.locator("[name=offset]").evaluate("e => e.checkValidity()")
+    p.locator("[name=offset]").fill("1.5")
+    p.locator("#audition").click()
+    expect(p.locator("#audition")).to_have_attribute("aria-label", "暂停试听")
+    p.locator("#audition").click()
+    expect(p.locator("#audition")).to_have_attribute("aria-label", "试听")
+    mode.select_option("steps")
+    expect(end.locator("option[value=next]")).to_have_js_property("disabled", True)
+    expect(p.locator("[name=stopOnDown]")).to_be_hidden()
+    scope.select_option("range")
+    expect(p.locator("[name=to]")).to_be_visible()
+    expect(mode).to_have_value("auto")
+    scope.select_option("page")
+    expect(mode).to_have_value("steps")
+    submit(p)
+    saved(p)
+    p.reload()
+    expect(p.locator("#page-list .media-badge.note")).to_have_attribute(
+        "title", re.compile("点击播放")
+    )
+    watch_music(p)
+    button(p, "play")
+    slide = p.locator(".slide.active")
+    assert not p.evaluate("tracks.length")
+    p.mouse.click(320, 300)
+    p.wait_for_function("tracks.length===1 && tracks[0].currentTime>1.5")
+    expect(slide).to_have_attribute("data-page-name", "第 1 页")
+    p.mouse.click(320, 300)
+    assert p.evaluate("tracks[0].paused")
+    expect(slide).to_have_attribute("data-page-name", "第 1 页")
+    p.mouse.click(320, 300)
+    expect(slide).to_have_attribute("data-page-name", "第 2 页")
+    p.keyboard.press("ArrowUp")
+    assert p.evaluate("tracks.length===1")
+    p.keyboard.press("m")
+    p.keyboard.press("PageDown")
+    p.wait_for_function("tracks.length===2 && !tracks[1].paused && tracks[1].muted")
+    p.keyboard.press("m")
+    p.keyboard.down("ArrowDown")
+    p.keyboard.down("ArrowDown")
+    p.keyboard.up("ArrowDown")
+    assert p.evaluate("tracks[1].paused")
+    expect(slide).to_have_attribute("data-page-name", "第 1 页")
+    p.keyboard.press("Space")
+    expect(slide).to_have_attribute("data-page-name", "第 2 页")
+    p.keyboard.press("Escape")
+    with TemporaryDirectory() as temp:
+        show = export(p, Path(temp), "share")
+        q = open_app(browser, file=show)
+        watch_music(q)
+        button(q, "play", "#welcome")
+        assert not q.evaluate("tracks.length")
+        q.keyboard.press("ArrowRight")
+        q.wait_for_function("tracks.length===1 && !tracks[0].paused")
+        q.keyboard.press("ArrowRight")
+        assert q.evaluate("tracks[0].paused")
+        expect(q.locator(".slide.active")).to_have_attribute(
+            "data-page-name", "第 1 页"
+        )
+        q.keyboard.press("ArrowRight")
+        expect(q.locator(".slide.active")).to_have_attribute(
+            "data-page-name", "第 2 页"
+        )
+        q.close()
+    p.close()
+
+
+def test_music_endings(browser):
+    p = open_app(browser)
+    upload(p, "audio", audio(10))
+    saved(p)
+    button(p, "add")
+    button(p, "prev", "#page-controls")
+    watch_music(p)
+    slide = p.locator(".slide.active")
+    button(p, "music", "#inspector")
+    p.locator("[name=stopOnDown]").check()
+    submit(p)
+    button(p, "play")
+    p.wait_for_function("tracks.length===1 && tracks[0].currentTime>0")
+    p.keyboard.down("ArrowDown")
+    p.keyboard.down("ArrowDown")
+    p.keyboard.up("ArrowDown")
+    assert p.evaluate("tracks[0].paused")
+    expect(slide).to_have_attribute("data-page-name", "第 1 页")
+    p.keyboard.press("ArrowDown")
+    expect(slide).to_have_attribute("data-page-name", "第 2 页")
+    p.keyboard.press("ArrowUp")
+    p.wait_for_function("tracks.length===2 && tracks[1].currentTime>0")
+    p.keyboard.press("Escape")
+    # A completed song takes no extra stop click. The other mode pages on end.
+    for mode, ending in [("steps", "stay"), ("click", "next"), ("auto", "next")]:
+        button(p, "music", "#inspector")
+        p.locator("[name=mode]").select_option(mode)
+        p.locator("[name=ending]").select_option(ending)
+        submit(p)
+        p.evaluate("tracks.length=0")
+        button(p, "play")
+        if mode != "auto":
+            assert not p.evaluate("tracks.length")
+            p.mouse.click(160, 140)
+        p.wait_for_function("tracks.length===1 && tracks[0].currentTime>0")
+        p.evaluate("tracks[0].currentTime=tracks[0].duration-0.25")
+        p.wait_for_function("tracks[0].ended")
+        if mode == "steps":
+            expect(slide).to_have_attribute("data-page-name", "第 1 页")
+            p.mouse.click(160, 140)
+        expect(slide).to_have_attribute("data-page-name", "第 2 页")
+        p.keyboard.press("Escape")
+        button(p, "prev", "#page-controls")
+    button(p, "music", "#inspector")
+    button(p, "deleteAudio", "#modal")
+    expect(p.locator("#page-list .media-badge.note")).to_have_count(0)
+    p.close()
+
+
+def test_music_range(browser):
+    p = open_app(browser)
+    for _ in range(3):
+        button(p, "add")
+    p.locator('#page-list [data-page="1"]').click()
+    upload(p, "audio", audio(12))
+    saved(p)
+    button(p, "music", "#inspector")
+    p.locator("[name=scope]").select_option("range")
+    p.locator("[name=to]").select_option(index=1)
+    submit(p)
+    expect(p.locator("#page-list .media-badge.note")).to_have_count(1)
+    watch_music(p)
+    menu(p, "playMenu", "playFirst")
+    assert not p.evaluate("tracks.length")
+    p.keyboard.press("ArrowRight")
+    p.wait_for_function("tracks.length===1 && tracks[0].currentTime>0")
+    p.keyboard.press("ArrowRight")
+    assert p.evaluate("tracks.length===1 && !tracks[0].paused")
+    p.keyboard.press("ArrowRight")
+    assert p.evaluate("tracks[0].paused")
+    p.keyboard.press("ArrowLeft")
+    p.wait_for_function("tracks.length===2 && tracks[1].currentTime>0")
+    p.locator("#show-toggle").click()
+    button(p, "stopMusic", "#playbar")
+    p.keyboard.press("ArrowLeft")
+    assert p.evaluate("tracks.length===2 && tracks[1].paused")
+    p.close()
+
+
+def test_show_tools(browser):
+    p = open_app(browser)
+    upload(p, "audio", audio(15))
+    saved(p)
+    button(p, "music", "#inspector")
+    p.locator("[name=scope]").select_option("global")
+    p.locator("[name=duckMusic]").check()
+    submit(p)
+    button(p, "add")
+    upload(p, "audio", audio(12))
+    saved(p)
+    button(p, "music", "#inspector")
+    p.locator("[name=mode]").select_option("manual")
+    submit(p)
+    button(p, "add")
+    button(p, "prev", "#page-controls")
+    watch_music(p)
+    button(p, "play")
+    p.wait_for_function("tracks.length===1 && tracks[0].currentTime>0")
+    menu_button = p.locator("#show-toggle")
+    bar = p.locator("#playbar")
+    expect(bar).to_be_hidden()
+    p.mouse.move(600, 766)
+    expect(menu_button).to_have_class(re.compile("hinted"))
+    expect(bar).to_be_hidden()
+    expect(menu_button).to_have_css("opacity", "0")
+    menu_button.click()
+    expect(menu_button).to_have_attribute("aria-expanded", "true")
+    expect(bar).to_be_visible()
+    expect(bar.locator(".show-music")).to_have_count(2)
+    local = bar.locator(".show-music").filter(has_text="本页")
+    control = local.locator('[data-do="toggleMusic"]')
+    control.click()
+    p.wait_for_function(
+        "tracks.length===2 && tracks[1].currentTime>0 && tracks[0].volume<0.2"
+    )
+    slider = local.locator("input[type=range]")
+    slider.fill("42")
+    slider.press("ArrowRight")
+    expect(local.locator("output")).to_have_text("43%")
+    assert p.evaluate("Math.abs(tracks[1].volume - .43) < .001")
+    control.click()
+    assert p.evaluate("tracks[1].paused && tracks[0].volume>0.8")
+    control.click()
+    assert p.evaluate("!tracks[1].paused && tracks.length===2")
+    local.locator('[data-do="stopMusic"]').click()
+    assert p.evaluate("tracks[1].paused && tracks[0].volume>0.8")
+    p.mouse.click(160, 180)
+    expect(bar).to_be_hidden()
+    expect(p.locator(".slide.active")).to_have_attribute("data-page-name", "第 2 页")
+    menu_button.click()
+    button(p, "next", "#playbar")
+    expect(p.locator(".slide.active")).to_have_attribute("data-page-name", "第 3 页")
+    expect(bar).to_be_hidden()
+    assert p.evaluate("!tracks[0].paused && tracks.length===2")
+    menu_button.click()
+    button(p, "exit", "#playbar")
+    assert p.evaluate("tracks[0].paused")
+    button(p, "prev", "#page-controls")
+    button(p, "play")
+    menu_button.click()
+    expect(local.locator("output")).to_have_text("85%")
+    p.close()
+
+
+def test_drag_scroll(browser):
+    p = open_app(browser, 1280, 720)
+    names = ["起点", "第一百页", "第 3 页"] + [""] * 12 + ["终点"]
+    slides = "".join(f'<div class="slide" data-page-name="{n}"></div>' for n in names)
+    html = f'<main id="presentation-container">{slides}</main>'
+    upload(p, "project", filedata("names.html", "text/html", html.encode()))
+    saved(p)
+    rail = p.locator("#page-list")
+    expect(rail.locator(".pname")).to_have_text(["起点", "终点"])
+    expect(rail.locator(".page-meta small")).to_have_count(len(names))
+    box = rail.bounding_box()
+    x = box["x"] + box["width"] * 0.53
+    top = box["y"]
+    bottom = top + box["height"]
+    p.mouse.move(x, top + 38)
+    p.mouse.down()
+    p.mouse.move(x, top + 60, steps=4)
+    p.mouse.move(x, bottom - 12, steps=8)
+    p.mouse.move(x, bottom - 9)
+    p.wait_for_function("document.querySelector('#page-list').scrollTop>150")
+    p.mouse.move(x, (top + bottom) / 2, steps=4)
+    p.wait_for_timeout(100)
+    pos = rail.evaluate("e=>e.scrollTop")
+    p.wait_for_timeout(180)
+    assert pos == rail.evaluate("e=>e.scrollTop")
+    p.mouse.move(x, bottom - 9, steps=5)
+    p.mouse.move(x, bottom - 7)
+    p.wait_for_function(
+        "()=>{const s=document.querySelector('#page-list');return s.scrollTop+s.clientHeight>=s.scrollHeight-1}"
+    )
+    p.mouse.up()
+    expect(rail.locator(".page-thumb").last.locator(".pname")).to_have_text("起点")
+    p.mouse.move(x, bottom - 68)
+    p.mouse.down()
+    p.mouse.move(x, bottom - 92, steps=4)
+    p.mouse.move(x, top + 11, steps=8)
+    p.mouse.move(x, top + 8)
+    p.wait_for_function("document.querySelector('#page-list').scrollTop<=1")
+    p.mouse.up()
+    expect(rail.locator(".page-thumb").first.locator(".pname")).to_have_text("起点")
+    expect(rail.locator(".before, .after")).to_have_count(0)
     p.close()
 
 
@@ -544,6 +823,94 @@ def test_imports(browser):
     p.close()
 
 
+def test_restored_canvas(browser):
+    # Upgrade a real saved record from a viewport shorter than the screen.
+    p = open_app(browser, 1920, 918)
+    expect(p.locator("#project-menu")).to_have_text("PPT Studio")
+    expect(p.locator("#name")).to_be_hidden()
+    p.locator("#project-menu img").evaluate("i => i.decode()")
+    svg = b"""<svg xmlns="http://www.w3.org/2000/svg" width="3200" height="1800">
+      <rect width="100%" height="100%" fill="white"/>
+      <rect width="100%" height="32" fill="red"/>
+      <rect y="1768" width="100%" height="32" fill="blue"/></svg>"""
+    uri = "data:image/svg+xml;base64," + base64.b64encode(svg).decode()
+    v1 = f'''<main id="presentation-container"><div class="slide">
+        <img class="fullscreen-cover" src="{uri}"></div></main>'''
+    upload(p, "project", filedata("v1.html", "text/html", v1.encode()))
+    saved(p)
+    ratio = p.locator("#inspector [data-field=ratio]")
+    cover = p.locator(ACTIVE + "img.fullscreen-cover")
+    expect(ratio).to_have_value("1600:900")
+    expect(cover).to_have_css("object-fit", "contain")
+    # Recreate the output of the old importer, retaining the real media ID.
+    p.evaluate("""async () => {
+      const db = await new Promise(resolve => {
+        const r = indexedDB.open('PPTStudio2'); r.onsuccess = () => resolve(r.result);
+      });
+      const tx = db.transaction('docs','readwrite'), store = tx.objectStore('docs');
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const [r] = req.result;
+        Object.assign(r.doc, {w:1920,h:918,legacy:true,name:'旧版演示 · 已迁移'});
+        Object.assign(r.doc.pages[0].items[0], {fill:'cover',x:960,y:459});
+        store.put(r, r.doc.id);
+      };
+      await new Promise((ok,fail) => {tx.oncomplete=ok;tx.onabort=fail;});db.close();
+    }""")
+    p.reload()
+    expect(ratio).to_have_value("1600:900")
+    expect(p.locator("#name")).to_be_hidden()
+    expect(p).to_have_title("PPT Studio")
+    expect(cover).to_have_css("object-fit", "contain")
+    expect(cover).to_have_js_property("naturalWidth", 3200)
+    button(p, "play")
+    p.set_viewport_size({"width": 1920, "height": 1080})
+    expect(p.locator("#surface")).to_have_css("height", "1080px")
+    assert {k: round(v, 2) for k, v in cover.bounding_box().items()} == {
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 1080,
+    }
+    p.keyboard.press("Escape")
+    menu(p, "projectMenu", "rename")
+    p.locator("[name=val]").fill("自定义标题")
+    submit(p)
+    saved(p)
+    p.reload()
+    expect(p.locator("#name")).to_have_text("自定义标题")
+    expect(ratio).to_have_value("1600:900")
+    expect(cover).to_have_attribute("data-tx", "0")
+    expect(cover).to_have_attribute("data-ty", "0")
+    ratio.select_option("1200:900")
+    cover.click()
+    p.locator("#inspector [data-field=fill]").select_option("cover")
+    saved(p)
+    p.reload()
+    expect(ratio).to_have_value("1200:900")
+    expect(cover).to_have_css("object-fit", "cover")
+    p.close()
+
+
+def test_complete_media(browser):
+    p = open_app(browser, 1440, 900)
+    upload(p, "img", image("slide.svg"))
+    button(p, "fill")
+    expect(p.locator(ACTIVE + "img")).to_have_css("object-fit", "contain")
+    button(p, "fill")
+    button(p, "background")
+    expect(p.locator(ACTIVE + "img")).to_have_css("object-fit", "contain")
+    # Matching full-page legacy images can also identify standard and portrait slides.
+    for w, h in [(1200, 900), (900, 1600)]:
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}"/>'.encode()
+        uri = "data:image/svg+xml;base64," + base64.b64encode(svg).decode()
+        file = f'<main id="presentation-container"><div class="slide"><img class="fullscreen-cover" src="{uri}"></div></main>'
+        upload(p, "project", filedata("test.html", "text/html", file.encode()))
+        expect(p.locator("#inspector [data-field=ratio]")).to_have_value(f"{w}:{h}")
+        saved(p)
+    p.close()
+
+
 def test_conflicts(browser):
     context = browser.new_context()
     p = context.new_page()
@@ -606,12 +973,19 @@ if __name__ == "__main__":
             test_pages,
             test_file,
             test_music,
+            test_music_steps,
+            test_music_endings,
+            test_music_range,
+            test_show_tools,
+            test_drag_scroll,
             test_edits,
             test_imports,
+            test_restored_canvas,
+            test_complete_media,
             test_conflicts,
             test_large_file,
         ]:
-            if os.getenv("ONLY") and test.__name__ not in os.getenv("ONLY"):
+            if os.getenv("ONLY") and test.__name__ not in os.getenv("ONLY").split(","):
                 continue
             print(test.__name__, flush=True)
             if test is test_media:

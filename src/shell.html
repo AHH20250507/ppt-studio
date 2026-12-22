@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PPT Studio · 多媒体演示</title>
-<link rel="icon" href="./favicon-32.png"><meta name="theme-color" content="#f9fafb">
+<link rel="icon" type="image/svg+xml" href="{{MARK}}"><meta name="theme-color" content="#f9fafb">
 <style>/* STYLES */</style>
 </head>
 <body class="boot">
@@ -14,7 +14,9 @@
 <aside id="inspector"></aside>
 </main>
 <footer id="bottom"><div id="page-controls" class="tools"></div><div class="tools" id="zoom-controls"></div><div class="tools" id="status-area"><span id="project-status">正在打开…</span></div></footer>
-<div id="bar-edge"></div><div id="playbar"></div><div id="shade"></div><canvas id="ink"></canvas><div id="laser"></div><div id="jump"></div>
+<button type="button" id="show-toggle" aria-controls="playbar" aria-label="放映工具" aria-expanded="false"></button>
+<div id="show-tools" hidden><div id="playbar" role="group" aria-label="放映控制"></div></div>
+<div id="shade"></div><canvas id="ink"></canvas><div id="laser"></div><div id="jump"></div>
 <div id="welcome"><button data-do="play">▶　开始演示</button><span>按 Esc 退出全屏</span></div>
 <div id="inputs"></div><div id="menu" hidden></div><dialog id="modal"></dialog><div role="status" id="toast" hidden></div>
 <script id="package" type="application/json"></script>

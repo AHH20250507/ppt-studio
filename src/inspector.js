@@ -85,18 +85,12 @@ function pageForm() {
   return (
     section(
       "画布",
-      field(
-        "比例",
-        "ratio",
-        D.legacy ? "old" : D.free ? "free" : `${D.w}:${D.h}`,
-        {
-          ...(D.legacy ? { old: "旧项目 · 保持原比例" } : {}),
-          "1600:900": "宽屏 16:9",
-          "1200:900": "标准 4:3",
-          "900:1600": "竖屏 9:16",
-          free: "自由铺满窗口",
-        },
-      ) + check("显示安全区域", "safe", D.safe),
+      field("比例", "ratio", D.free ? "free" : `${D.w}:${D.h}`, {
+        "1600:900": "宽屏 16:9",
+        "1200:900": "标准 4:3",
+        "900:1600": "竖屏 9:16",
+        free: "自由铺满窗口",
+      }) + check("显示安全区域", "safe", D.safe),
     ) +
     section(
       "页面背景",
@@ -211,16 +205,16 @@ function mediaForm(e) {
       "显示",
       btn(
         "fill",
-        e.fill ? "还原位置" : "铺满画布",
+        e.fill ? "还原位置" : "适应画布",
         "fit",
-        "铺满或还原",
+        e.fill ? "还原到原来的位置和尺寸" : "等比适应画布，不裁切",
         "block",
         'id="selected-media-fill-btn"',
       ) +
         field("方式", "fill", e.fill || "normal", {
           normal: "自由调整",
-          cover: "裁切铺满",
           contain: "完整显示",
+          cover: "裁切铺满",
           stretch: "拉伸铺满",
         }) +
         buttonRow(btn("background", "设为背景"), btn("replace", "替换素材")) +
@@ -508,15 +502,17 @@ function rescalePage(p, sx, sy) {
     if (e.spacing) e.spacing *= f;
   }
 }
+function resizeDocument(doc, w, h) {
+  if (doc.w === w && doc.h === h) return;
+  doc.pages.forEach((p) => rescalePage(p, w / doc.w, h / doc.h));
+  doc.w = w;
+  doc.h = h;
+}
 function changeRatio(v) {
-  if (v === "old") return;
   const [w, h] =
     v === "free" ? [innerWidth, innerHeight] : v.split(":").map(Number);
-  D.pages.forEach((p) => rescalePage(p, w / D.w, h / D.h));
-  D.w = w;
-  D.h = h;
+  resizeDocument(D, w, h);
   D.free = v === "free";
-  D.legacy = false;
   zoom = 1;
   commit();
 }

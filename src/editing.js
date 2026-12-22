@@ -423,6 +423,7 @@ act.hidePages = () => batchPages("hide");
 act.unhidePages = () => batchPages("show");
 act.removePages = () => batchPages("delete");
 act.overview = () => {
+  if (present) setShowTools(false);
   gridSelecting = false;
   pickedPages.clear();
   dialog(
@@ -435,7 +436,10 @@ act.overview = () => {
   $$("[data-thumb]", shell.modal).forEach((x) => observer.observe(x));
   $(".active", shell.modal)?.scrollIntoView({ block: "nearest" });
 };
-let sorting = null;
+let sorting = null,
+  scrollFrame = 0,
+  dropMark = null;
+const pageList = $("#page-list");
 document.addEventListener("dragstart", (ev) => {
   const el = ev.target.closest("[data-layer],[data-page]");
   if (
@@ -446,28 +450,111 @@ document.addEventListener("dragstart", (ev) => {
   )
     return;
   sorting = {
+    inRail: pageList.contains(el),
     kind: el.dataset.layer ? "layer" : "page",
     value: el.dataset.layer || el.dataset.page,
   };
+  if (sorting.inRail) pageList.classList.add("sorting");
   ev.dataTransfer.setData("text/plain", sorting.value);
   ev.dataTransfer.effectAllowed = "move";
 });
 function clearDrop() {
-  $$(".before,.after").forEach((x) => x.classList.remove("before", "after"));
+  dropMark?.classList.remove("before", "after");
+  dropMark = null;
 }
-document.addEventListener("dragover", (ev) => {
-  if (!sorting) return;
-  const el = ev.target.closest(`[data-${sorting.kind}]`);
-  if (!el) return;
-  ev.preventDefault();
-  clearDrop();
+function markDrop(el, y) {
+  if (!el) return clearDrop();
   const b = el.getBoundingClientRect();
-  el.classList.add(ev.clientY < b.y + b.height / 2 ? "before" : "after");
+  const side = y < b.top + b.height / 2 ? "before" : "after";
+  if (el === dropMark && el.classList.contains(side)) return;
+  clearDrop();
+  el.classList.add(side);
+  dropMark = el;
+}
+// Use the live row positions, not dragover.target: the pointer can stay
+// still while the list scrolls, or land in the gap between two thumbnails.
+function railRow(y) {
+  const rows = pageList.children;
+  let low = 0,
+    high = rows.length - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (rows[mid].getBoundingClientRect().bottom < y) low = mid + 1;
+    else high = mid;
+  }
+  return rows[low];
+}
+function stopScrolling() {
+  cancelAnimationFrame(scrollFrame);
+  scrollFrame = 0;
+}
+function scrollRail(now) {
+  scrollFrame = 0;
+  if (!sorting?.speed) return;
+  const dt = clamp(now - sorting.last, 0, 50);
+  sorting.last = now;
+  // Retain fractional movement on displays with high refresh rates.
+  sorting.distance += sorting.speed * dt;
+  const delta = Math.trunc(sorting.distance);
+  sorting.distance -= delta;
+  pageList.scrollTop += delta;
+  markDrop(railRow(sorting.y), sorting.y);
+  const remaining =
+    sorting.speed < 0
+      ? pageList.scrollTop
+      : pageList.scrollHeight - pageList.scrollTop - pageList.clientHeight;
+  if (remaining > 0.5) scrollFrame = requestAnimationFrame(scrollRail);
+}
+function followDrag(y) {
+  const { top, bottom, height } = pageList.getBoundingClientRect();
+  const edge = Math.min(64, height / 4);
+  const near =
+    clamp((y - bottom + edge) / edge, 0, 1) -
+    clamp((top + edge - y) / edge, 0, 1);
+  sorting.y = y;
+  sorting.speed = near ? Math.sign(near) * (0.08 + 0.85 * near * near) : 0;
+  if (!near) return stopScrolling();
+  if (!scrollFrame) {
+    sorting.distance = 0;
+    sorting.last = performance.now();
+    scrollFrame = requestAnimationFrame(scrollRail);
+  }
+}
+function sortTarget(ev) {
+  if (sorting.inRail)
+    return pageList.contains(ev.target) ? railRow(ev.clientY) : null;
+  return ev.target.closest(`[data-${sorting.kind}]`);
+}
+function leaveSortArea() {
+  stopScrolling();
+  clearDrop();
+}
+function endSort() {
+  pageList.classList.remove("sorting");
+  leaveSortArea();
+  sorting = null;
+}
+pageList.addEventListener("dragleave", (ev) => {
+  if (sorting?.inRail && !pageList.contains(ev.relatedTarget)) leaveSortArea();
 });
+function onSortOver(ev) {
+  if (!sorting) return;
+  const el = sortTarget(ev);
+  if (!el) return leaveSortArea();
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = "move";
+  markDrop(el, ev.clientY);
+  if (sorting.inRail) followDrag(ev.clientY);
+}
+document.addEventListener("dragenter", onSortOver);
+document.addEventListener("dragover", onSortOver);
 document.addEventListener("drop", (ev) => {
   if (!sorting) return;
   const { kind, value } = sorting;
-  const el = ev.target.closest(`[data-${kind}]`);
+  const el = sortTarget(ev);
+  markDrop(el, ev.clientY);
+  const after = el?.classList.contains("after");
+  endSort();
   if (!el) return;
   ev.preventDefault();
   const a = kind === "page" ? D.pages : [...pg().items].reverse(),
@@ -477,20 +564,17 @@ document.addEventListener("drop", (ev) => {
     kind === "page"
       ? +el.dataset.page
       : a.findIndex((e) => e.id === el.dataset.layer);
-  if (el.classList.contains("after")) to++;
+  if (after) to++;
   if (from < to) to--;
+  if (from < 0 || from === to) return;
   a.splice(to, 0, ...a.splice(from, 1));
   if (kind === "page") idx = a.indexOf(currentPage);
   else pg().items = a.reverse();
-  sorting = null;
-  clearDrop();
   commit();
   if (shell.modal.open) act.overview();
 });
-document.addEventListener("dragend", () => {
-  sorting = null;
-  clearDrop();
-});
+document.addEventListener("dragend", endSort);
+window.addEventListener("blur", endSort);
 let lastPick = {};
 document.addEventListener("click", (ev) => {
   const p = ev.target.closest("[data-page]"),

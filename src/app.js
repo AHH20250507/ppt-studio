@@ -1,6 +1,6 @@
 function buildUI() {
   $("#brand").innerHTML =
-    `<button id="project-menu" data-do="projectMenu" aria-label="项目菜单" title="项目菜单"><svg width="31" height="31" viewBox="0 0 32 32"><defs><linearGradient id="logo" x2=".85" y2="1"><stop stop-color="#54b2ff"/><stop offset="1" stop-color="#0063de"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="8" fill="url(#logo)"/><path fill="none" stroke="white" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" d="M7 9h18v12H7z M16 21v4M12 25h8"/><path fill="white" d="M14 12l5 3-5 3z"/></svg><div><strong>PPT Studio</strong><span id="name">未命名演示</span></div>${chev}</button>` +
+    `<button id="project-menu" data-do="projectMenu" aria-label="项目菜单" title="项目菜单"><img src="${$('link[rel="icon"]').href}" alt="" draggable="false" width="32" height="32"><div><strong>PPT Studio</strong><span id="name"></span></div>${chev}</button>` +
     sep +
     ib("undo", "undo", "撤销 Ctrl Z") +
     ib("redo", "redo", "重做 Ctrl Y");
@@ -108,7 +108,7 @@ act.fit = () => setZoom(1);
 act.help = () =>
   dialog(
     "快捷键与使用提示",
-    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>右键页面或图层查看操作。可直接粘贴截图或拖入文件。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>单击计时器开始、暂停、继续。鼠标靠近屏幕底边显示控制台。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑请导出 HTML。独立文件的编辑需要手动保存，放映版不显示编辑工具。插入外部网页时请仅使用可信的文件，依赖网络的内容不会自动离线化。</p>`,
+    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>音乐设置可选择「点击播放 → 停止 → 翻页」，点画面、按空格、↓、→ 或翻页笔都可操作。也可设为进页自动播放，按 ↓ 先停音乐再继续。<br>点「···」可分别播放、暂停、停止或调节各首音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑请导出 HTML。独立文件的编辑需要手动保存，放映版不显示编辑工具。插入外部网页时请仅使用可信的文件，依赖网络的内容不会自动离线化。</p>`,
   );
 function probe(blob, type) {
   return new Promise((resolve) => {
@@ -172,10 +172,13 @@ act.check = async () => {
         warn("视频结束时间应晚于开始时间");
       if (e.poster && !media.has(e.poster)) warn("视频封面缺失");
     }
-    for (const t of doc.tracks.filter(
-      (t) => t.page === p.id && t.scope === "range",
-    ))
-      if (indexOfPage(t.to) < i) warn("请重新设置音乐跨页范围");
+    for (const t of doc.tracks.filter((t) => t.page === p.id)) {
+      if (t.scope === "range" && indexOfPage(t.to) < i)
+        warn("请重新设置音乐跨页范围");
+      if (musicMode(t, p) === "timer" && !hasTimer(p))
+        warn("音乐设为跟随计时器，本页没有可用的计时器，将在进页时播放");
+      if (t.volume === 0) warn("音乐音量为零");
+    }
     for (const e of [
       ...p.items.filter((x) => x.asset),
       ...doc.tracks.filter((t) => t.page === p.id),
@@ -328,7 +331,7 @@ async function boot() {
     viewer = content.mode === "show";
     document.body.classList.toggle("waiting", viewer);
     await activate(await unpack(content));
-    document.title = D.name;
+    if (viewer) document.title = D.name === UNTITLED ? "PPT Studio" : D.name;
   } else if (!standalone) {
     db = await openDB();
     const savedId = await readDB("prefs", "last"),
@@ -347,7 +350,6 @@ async function boot() {
         const tx = db.transaction("prefs", "readwrite");
         tx.objectStore("prefs").put(true, "migrated");
         await finished(tx);
-        toast("已将旧项目复制到新版，保留原始存档", 5200);
       } else await activate(D);
     }
   } else await activate(D);

@@ -269,7 +269,7 @@ document.addEventListener("paste", (ev) => {
 function setBackground(e) {
   e.background = true;
   e.lock = true;
-  e.fill = "cover";
+  e.fill ||= "contain";
   if (e.type === "video")
     Object.assign(e, {
       startMode: "auto",
@@ -287,7 +287,7 @@ act.background = () => {
 act.fill = () => {
   const e = current();
   if (!e?.asset) return;
-  e.fill = e.fill ? "" : "cover";
+  e.fill = e.fill ? "" : "contain";
   if (e.type === "video") {
     e.startMode = e.fill ? "auto" : "click";
     e.controls = !e.fill;
@@ -354,84 +354,6 @@ act.testVideo = () => {
   }
   paint();
   inspector();
-};
-function setAudio(asset, label) {
-  stopMedia();
-  const old = mainTrack();
-  if (old) Object.assign(old, { asset, label });
-  else
-    D.tracks.push({
-      asset,
-      label,
-      page: pg().id,
-      scope: "page",
-      volume: 85,
-      loop: true,
-      duck: true,
-      fade: 0,
-      offset: 0,
-    });
-}
-act.music = () => {
-  const t = mainTrack();
-  if (!t) return act.audio();
-  dialog(
-    "音乐设置",
-    `<p>${esc(t.label)}</p><div class="line">${btn("listen", "试听 / 暂停", "play")}${btn("replaceAudio", "替换")}${btn("deleteAudio", "移除", "delete", "移除", "danger")}</div><label>播放范围<select name="scope">${opts({ page: "仅当前页", range: "从当前页持续到…", global: "全局背景音乐" }, t.scope)}</select></label><label>跨页结束位置<select name="to">${opts(Object.fromEntries(D.pages.slice(idx).map((p, i) => [p.id, pageTitle(p, i + idx)])), t.to || D.pages.at(-1).id)}</select></label>` +
-      pair(
-        ...[
-          ["音量 %", "volume", 100],
-          ["淡入淡出 / 秒", "fade", 15],
-          ["起播 / 秒", "offset", 86400],
-        ].map(
-          ([l, k, max]) =>
-            `<label>${l}<input name="${k}" type="number" min="0" max="${max}" step="0.1" value="${+t[k] || 0}"></label>`,
-        ),
-      ) +
-      ["loop", "duck", "sync"]
-        .map(
-          (k, i) =>
-            `<label class="switch">${["循环播放", "视频播放时降低音量", "与本页计时器同步"][i]}<input type="checkbox" name="${k}" ${(t[k] ?? (k === "sync" && pg().items.some((e) => e.type === "timer"))) ? "checked" : ""}></label>`,
-        )
-        .join(""),
-    "保存",
-    (d) => {
-      stopMedia();
-      Object.assign(t, {
-        scope: d.scope,
-        to: d.to,
-        volume: +d.volume,
-        fade: +d.fade,
-        offset: +d.offset,
-        loop: !!d.loop,
-        duck: !!d.duck,
-        sync: !!d.sync,
-      });
-      commit();
-    },
-  );
-  shell.modal.addEventListener(
-    "close",
-    () => {
-      if (!present) stopMedia();
-    },
-    { once: true },
-  );
-};
-act.listen = () => {
-  const t = mainTrack();
-  if (sounds.get(t.page)?.el && !sounds.get(t.page).el.paused) stopMedia();
-  else playSound(t);
-};
-act.replaceAudio = () => {
-  shell.modal.close();
-  act.audio();
-};
-act.deleteAudio = () => {
-  stopMedia();
-  D.tracks = D.tracks.filter((t) => t.page !== pg().id);
-  shell.modal.close();
-  commit();
 };
 function timerDialog(e) {
   const d = e || {

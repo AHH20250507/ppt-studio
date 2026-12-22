@@ -41,6 +41,8 @@ const icons = {
   html: "M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16",
   more: "M5 12h.1m6.9 0h.1m6.9 0h.1",
   play: "M6 4v16l14-8z",
+  pause: "M7 5v14M17 5v14",
+  stop: "M5 5h14v14H5z",
   down: "M6 9l6 6 6-6",
   left: "M15 6l-6 6 6 6",
   right: "M9 6l6 6-6 6",
@@ -56,6 +58,9 @@ const icons = {
   unlock: "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0M12 14v3",
   eye: "M2 12q10-15 20 0-10 15-20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   hide: "M3 3l18 18M9 6q7-3 13 6l-3 4M5 8l-3 4q6 9 14 6",
+  laser: "M4 20l9-9m2-3 1-5m2 7 4-1m-4 4 3 3M12 6 9 3",
+  mute: "M12 4L6 9H3v6h3l6 5z M16 10l5 5m0-5-5 5",
+  blank: "M3 5h18v14H3z M8 12h8",
   rotate: "M4 10a8 8 0 1 1 1 7 M4 4v6h6",
   check: "M3 12l6 6L21 5",
   fit: "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6",
@@ -107,12 +112,13 @@ const typeIcon = {
   video: "video",
 };
 const page = () => ({ id: uid(), name: "", items: [], bg: "#ffffff", secs: 8 });
-const project = (name = "未命名演示") => ({
+const UNTITLED = "未命名演示";
+const WIDE = { w: 1600, h: 900 };
+const project = (name = UNTITLED) => ({
   id: uid(),
   name,
   format: 2,
-  w: 1600,
-  h: 900,
+  ...WIDE,
   pages: [page()],
   tracks: [],
   transition: "none",

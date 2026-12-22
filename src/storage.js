@@ -222,7 +222,43 @@ async function loadAssets(keys) {
     }),
   );
 }
+// v1 stored offsets from the center, but no slide dimensions. Early v2
+// accidentally persisted the browser viewport (including toolbar losses).
+// Only infer a non-wide preset when full-page images agree on it.
+function normalizeProject(doc) {
+  doc.name = doc.name.replace(
+    /^旧版演示 · 已迁移(?=(?: 副本| 恢复版)*$)/,
+    UNTITLED,
+  );
+  if (!doc.legacy || doc.free) return;
+  const images = [];
+  for (const p of doc.pages) {
+    for (const e of p.items) {
+      if (!e.fill || !["image", "video"].includes(e.type)) continue;
+      if (e.type === "image") images.push(e);
+      // Imported v1 media had no base size or crop controls. Preserve
+      // choices made with the v2 crop tool and new, explicitly fitted media.
+      if (
+        e.fill === "cover" &&
+        !e.base &&
+        !e.crop &&
+        e.focusX == null &&
+        e.focusY == null
+      )
+        e.fill = "contain";
+    }
+  }
+  const matches = (w, h) =>
+    images.length && images.every((e) => Math.abs(e.w / e.h - w / h) < 0.002);
+  if (matches(1200, 900)) resizeDocument(doc, 1200, 900);
+  else if (matches(900, 1600)) resizeDocument(doc, 900, 1600);
+  else resizeDocument(doc, WIDE.w, WIDE.h);
+  delete doc.legacy;
+}
 async function activate(doc, at = 0, revision = 0, save = false) {
+  // Normalize the in-memory copy before the first undo checkpoint. Existing
+  // records are only written on edit, through the usual revision check.
+  normalizeProject(doc);
   stopMedia();
   clearTimeout(saveClock);
   brush = null;
@@ -313,7 +349,7 @@ act.rename = () =>
     commit();
   });
 act.newProject = () =>
-  ask("新建演示", "未命名演示", (name) => switchDoc(project(name)));
+  ask("新建演示", UNTITLED, (name) => switchDoc(project(name)));
 act.clear = () =>
   confirmAction(
     "清空当前项目？",
@@ -344,6 +380,7 @@ async function library(store = "docs") {
   const list = (await listDB(store))
     .filter((x) => docs || templates || x.doc.id === D.id)
     .sort((a, b) => b.stamp - a.stamp);
+  for (const entry of list) normalizeProject(entry.doc);
   const size = await navigator.storage?.estimate?.().catch(() => null);
   dialog(
     docs ? "我的项目" : templates ? "个人模板" : "历史版本",
@@ -437,8 +474,6 @@ async function legacy(root, name, old) {
   const doc = project(name);
   doc.pages = [];
   doc.legacy = true;
-  doc.w = Math.max(320, innerWidth);
-  doc.h = Math.max(240, innerHeight);
   const cache = new Map();
   async function asset(k, s, html = false) {
     const key = k || s;
@@ -499,7 +534,7 @@ async function legacy(root, name, old) {
         order: +z.revealOrder || 0,
         anim: z.revealOrder ? "fade" : "none",
         fill: el.matches(".fullscreen-cover,.fullscreen-html,.fullscreen-video")
-          ? "cover"
+          ? "contain"
           : "",
       };
       if (type === "timer") {
@@ -590,7 +625,7 @@ async function migrate() {
   const tpl = document.createElement("template");
   tpl.innerHTML = r.html;
   return {
-    doc: await legacy(tpl.content, "旧版演示 · 已迁移", assets),
+    doc: await legacy(tpl.content, UNTITLED, assets),
     idx: r.slideIdx || 0,
   };
 }
@@ -705,7 +740,6 @@ async function exportHTML(mode = "edit", reuse = false) {
   if (pos < marker.length) throw Error("无法定位项目内容，请重新打开编辑器");
   const prefix = blankHTML
     .slice(0, pos)
-    .replace(/<link rel="icon"[^>]*>/, "")
     .replace(/<title>.*?<\/title>/, () => `<title>${esc(doc.name)}</title>`);
   const parts = [],
     out = handle ? await handle.createWritable() : null;
