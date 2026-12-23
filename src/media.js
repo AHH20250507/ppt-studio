@@ -71,7 +71,7 @@ async function fileElement(f) {
     props.h = s.h * k;
   }
   if (type === "video")
-    Object.assign(props, { controls: true, startMode: "click", volume: 100 });
+    Object.assign(props, { controls: false, startMode: "click", volume: 100 });
   return newItem(type, { asset, label: f.name, ...props, base: props.w });
 }
 async function insertFiles(files, options = {}) {
@@ -300,7 +300,7 @@ act.fill = () => {
   e.fill = e.fill ? "" : "contain";
   if (e.type === "video") {
     e.startMode = e.fill ? "auto" : "click";
-    e.controls = !e.fill;
+    if (e.fill) e.controls = false;
   }
   if (!e.fill && e.background) {
     e.lock = e.background = false;
@@ -352,6 +352,142 @@ act.reloadFrame = () => {
   const f = nodes.get(current().id);
   f.srcdoc = f.srcdoc;
 };
+// A single, unscaled editor control, outside the slide and its media nodes.
+// Seeking changes only the live preview, never the project or its undo history.
+const videoPreview = (() => {
+  const bar = document.createElement("div");
+  bar.id = "video-preview";
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "视频预览");
+  bar.innerHTML = `<button type="button" class="square"></button><span></span><input type="range" id="seek-video" aria-label="视频预览进度" step="any"><span></span>`;
+  const button = $("button", bar),
+    seek = $("input", bar),
+    [elapsed, total] = $$("span", bar);
+  let video, listeners, scrub;
+  bar.onmousedown = (ev) => ev.stopPropagation();
+  button.onclick = () => act.testVideo();
+
+  function position() {
+    if (!video) return;
+    const { stage } = shell;
+    const rect = video.getBoundingClientRect(),
+      area = stage.getBoundingClientRect();
+    const width = Math.min(stage.clientWidth - 16, clamp(rect.width, 300, 560));
+    const x = rect.left - area.left + (rect.width - width) / 2;
+    const y = rect.bottom - area.top + 12;
+    bar.style.width = width + "px";
+    bar.style.left =
+      stage.scrollLeft + clamp(x, 8, stage.clientWidth - width - 8) + "px";
+    bar.style.top =
+      stage.scrollTop +
+      clamp(y, 8, stage.clientHeight - bar.offsetHeight - 8) +
+      "px";
+  }
+  shell.stage.addEventListener("scroll", position);
+
+  function update() {
+    const { start = 0, end } = video.model;
+    // Some screen recordings have no duration header; the buffered range is still seekable.
+    const duration = Number.isFinite(video.duration)
+      ? video.duration
+      : video.buffered.length
+        ? video.buffered.end(video.buffered.length - 1)
+        : 0;
+    const limit = scrub
+      ? +seek.max
+      : end > 0
+        ? Math.min(end, duration)
+        : duration;
+    const playing = !video.paused || scrub?.resume;
+    const label = playing ? "暂停预览" : "播放预览";
+    if (button.title !== label) {
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.innerHTML = icon(playing ? "pause" : "play", 15);
+    }
+    button.disabled = !!video.error;
+    seek.disabled = !!video.error || limit <= start;
+    seek.min = start;
+    seek.max = Math.max(start, limit);
+    if (!scrub) seek.value = clamp(video.currentTime, start, +seek.max);
+    const time = +seek.value;
+    elapsed.textContent = clockText(time);
+    total.textContent = limit ? clockText(limit) : "--:--";
+    seek.setAttribute(
+      "aria-valuetext",
+      `${elapsed.textContent} / ${total.textContent}`,
+    );
+    seek.style.setProperty(
+      "--progress",
+      (limit > start ? (100 * (time - start)) / (limit - start) : 0) + "%",
+    );
+  }
+  seek.oninput = () => {
+    video.currentTime = +seek.value;
+    update();
+  };
+  seek.onpointerdown = (ev) => {
+    if (!ev.isPrimary || ev.button !== 0 || seek.disabled) return;
+    scrub = { id: ev.pointerId, resume: !video.paused };
+    video.pause();
+  };
+  function finish(ev) {
+    if (!scrub || (ev.type !== "blur" && ev.pointerId !== scrub.id)) return;
+    const resume = scrub.resume && ev.type === "pointerup";
+    scrub = null;
+    if (resume && +seek.value < +seek.max) playVideo(video.model);
+    else if (playingFrame === video.model.id) {
+      playingFrame = "";
+      paint();
+      inspector();
+    }
+    update();
+  }
+  return (e) => {
+    const next =
+      e && !e.hidden && !e.lock && e.type === "video" ? nodes.get(e.id) : null;
+    if (next !== video) {
+      listeners?.abort();
+      scrub = null;
+      if (video && !present) {
+        video.pause();
+        if (playingFrame === video.model.id) playingFrame = "";
+      }
+      video = next;
+      if (!video) return bar.remove();
+      listeners = new AbortController();
+      const { signal } = listeners;
+      for (const name of [
+        "durationchange",
+        "progress",
+        "timeupdate",
+        "play",
+        "pause",
+        "error",
+      ])
+        video.addEventListener(name, update, { signal });
+      // The buffered range of a recording may be populated after loadeddata.
+      const refreshRecording = () => {
+        if (!signal.aborted && video.duration === Infinity) update();
+      };
+      video.addEventListener(
+        "loadeddata",
+        () => {
+          if (video.duration === Infinity) setTimeout(refreshRecording, 150);
+          else update();
+        },
+        { signal },
+      );
+      for (const name of ["pointerup", "pointercancel", "blur"])
+        window.addEventListener(name, finish, { signal });
+      shell.stage.append(bar);
+    }
+    if (video) {
+      position();
+      update();
+    }
+  };
+})();
 act.testVideo = () => {
   const e = current(),
     v = nodes.get(e.id);

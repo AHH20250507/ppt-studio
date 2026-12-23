@@ -80,22 +80,25 @@ def audio(seconds):
     return filedata(f"{seconds}s.wav", "audio/wav", data.getvalue())
 
 
-def video(p):
-    data = p.evaluate("""async () => {
+def video(p, frames=18):
+    data = p.evaluate(
+        """async frames => {
         const canvas = Object.assign(document.createElement('canvas'), {width:320, height:180});
         const ctx = canvas.getContext('2d'), stream = canvas.captureStream(12);
         const recorder = new MediaRecorder(stream, {mimeType:'video/webm'}), chunks = [];
         recorder.ondataavailable = e => chunks.push(e.data);
         const done = new Promise(resolve => recorder.onstop = resolve);
         recorder.start(250);
-        for(let i=0;i<18;i++) {
+        for(let i=0;i<frames;i++) {
           ctx.fillStyle = `rgb(${i*10},100,140)`;ctx.fillRect(0,0,320,180);
           await new Promise(resolve=>setTimeout(resolve,90));
         }
         recorder.stop();await done;stream.getTracks().forEach(t=>t.stop());
         const reader=new FileReader();reader.readAsDataURL(new Blob(chunks));
         return await new Promise(resolve=>reader.onload=()=>resolve(reader.result.split(',')[1]));
-    }""")
+    }""",
+        frames,
+    )
     return filedata("sample.webm", "video/webm", base64.b64decode(data))
 
 
@@ -366,9 +369,128 @@ def test_media(browser, second, folder):
     expect(q.locator("#top")).not_to_be_visible()
     button(q, "play", "#welcome")
     expect(q.locator(ACTIVE + "video")).to_have_js_property("paused", False)
+    expect(q.locator(ACTIVE + "video")).to_have_js_property("controls", False)
+    expect(q.locator("#video-preview")).to_have_count(0)
     q.keyboard.press("Escape")
     expect(q.locator("#welcome")).to_be_visible()
     q.close()
+
+
+def test_video_preview(browser):
+    p = open_app(browser)
+    upload(p, "video", video(p, frames=39))
+    saved(p)
+    v = p.locator(ACTIVE + "video")
+    bar = p.locator("#video-preview")
+    seek = bar.locator("input[type=range]")
+    play = bar.locator("button")
+    expect(seek).to_be_enabled()
+    expect(v).to_have_js_property("controls", False)
+    duration = v.evaluate(
+        "v=>Number.isFinite(v.duration)?v.duration:v.buffered.end(v.buffered.length-1)"
+    )
+    assert 0 < float(seek.get_attribute("max")) <= duration
+    before = v.bounding_box()
+
+    def drag_to(fraction):
+        rect = seek.bounding_box()
+        y = rect["y"] + rect["height"] / 2
+        left = rect["x"] + 7
+        width = rect["width"] - 14
+        pos = seek.evaluate("s=>(s.value-s.min)/(s.max-s.min)")
+        p.mouse.move(left + width * pos, y)
+        p.mouse.down()
+        p.mouse.move(left + width * fraction, y, steps=8)
+        expect(v).to_have_js_property("paused", True)
+        expect(v).to_have_js_property("seeking", False)
+        assert (
+            abs(
+                v.evaluate("v=>v.currentTime")
+                - (
+                    float(seek.get_attribute("min")) * (1 - fraction)
+                    + float(seek.get_attribute("max")) * fraction
+                )
+            )
+            < 0.08
+        )
+        p.mouse.up()
+
+    # The editor can scrub without starting, moving or changing the video.
+    drag_to(0.65)
+    expect(v).to_have_js_property("paused", True)
+    assert v.bounding_box() == before
+    expect(p.locator("[data-field=start]")).to_have_value("0")
+    expect(p.locator("[data-field=end]")).to_have_value("0")
+    expect(p.locator("#project-status")).to_contain_text("本机已保存")
+    play.click()
+    expect(play).to_have_attribute("aria-label", "暂停预览")
+    expect(v).to_have_js_property("paused", False)
+    drag_to(0.16)
+    expect(v).to_have_js_property("paused", False)
+    p.wait_for_function(
+        "document.querySelector('.slide.active video').currentTime > .85"
+    )
+    button(p, "testVideo", "#inspector")
+    expect(v).to_have_js_property("paused", True)
+    expect(play).to_have_attribute("aria-label", "播放预览")
+    field(p, "start", 0.3)
+    field(p, "end", 2.4)
+    p.locator("[data-field=resume]").check()
+    expect(seek).to_have_attribute("min", "0.3")
+    expect(seek).to_have_attribute("max", "2.4")
+    drag_to(0.7)
+    expect(v).to_have_js_property("paused", True)
+    # Even with resume enabled a new show starts at the authored start point.
+    button(p, "play")
+    expect(bar).to_have_count(0)
+    expect(v).to_have_js_property("controls", False)
+    expect(v).to_have_js_property("paused", True)
+    assert abs(v.evaluate("v=>v.currentTime") - 0.3) < 0.02
+    v.click()
+    expect(v).to_have_js_property("paused", False)
+    v.hover()
+    expect(bar).to_have_count(0)
+    p.keyboard.press("Escape")
+    expect(bar).to_have_count(0)
+    v.dblclick()
+    expect(play).to_have_attribute("aria-label", "暂停预览")
+    drag_to(1)
+    expect(play).to_have_attribute("aria-label", "播放预览")
+    play.click()
+    expect(v).to_have_js_property("paused", False)
+    assert v.evaluate("v=>v.currentTime") < 1.3
+    p.locator("#stage").click(position={"x": 8, "y": 8})
+    expect(bar).to_have_count(0)
+    expect(v).to_have_js_property("paused", True)
+    v.click()
+    button(p, "fill")
+    p.set_viewport_size({"width": 390, "height": 780})
+    expect(bar).to_be_in_viewport(ratio=0.99)
+    drag_to(0.4)
+    touch = p.context.new_cdp_session(p)
+    touch.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+    rect = seek.bounding_box()
+    for i in range(6):
+        touch.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchMove" if i else "touchStart",
+                "touchPoints": [
+                    {
+                        "x": rect["x"] + 7 + (rect["width"] - 14) * (0.4 + i * 0.07),
+                        "y": rect["y"] + rect["height"] / 2,
+                    }
+                ],
+            },
+        )
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    expect(v).to_have_js_property("paused", True)
+    assert abs(v.evaluate("v=>v.currentTime") - 1.875) < 0.09
+    button(p, "play")
+    expect(v).to_have_js_property("controls", False)
+    expect(bar).to_have_count(0)
+    expect(v).to_have_js_property("paused", False)
+    p.close()
 
 
 def test_pages(browser):
@@ -1303,29 +1425,93 @@ def test_conflicts(browser):
 
 
 def test_large_file(browser):
+    # Cross both the raw media and Base64 block boundaries with generated assets.
     p = open_app(browser)
-    # Cross the base64 boundary without relying on codecs or external downloads.
     data = audio(212)
+    pic = image("测试.svg")
     upload(p, "audio", data)
     saved(p)
+    button(p, "add")
+    upload(p, "img", pic)
+    saved(p)
+    marker = '<script id="package" type="application/json">'
+
+    def inspect(path):
+        prefix, rest = path.read_text(encoding="utf-8").split(marker, 1)
+        header, rest = rest.split("</script>", 1)
+        payload = json.loads(header)
+        chunks = re.findall(
+            r'<script type="application/octet-stream" data-ppt-part="(\d+)">([^<]*)</script>',
+            rest,
+        )
+        assert [i for i, _ in chunks] == ["0", "1", "2"]
+        assert all(len(block) <= 4194304 for _, block in chunks)
+        assert len(payload["doc"]["pages"]) == 2
+        assert [part[2] for part in payload["parts"]] == [
+            len(pic["buffer"]),
+            len(data["buffer"]),
+        ]
+        assert base64.b64decode(chunks[0][1]) == pic["buffer"]
+        assert base64.b64decode(chunks[1][1] + chunks[2][1]) == data["buffer"]
+        return prefix, payload, rest
+
     with TemporaryDirectory() as tmp:
-        doc = export(p, Path(tmp), "saveAs")
-        q = open_app(browser)
-        upload(q, "project", doc)
-        saved(q)
-        q.reload()
-        second = export(q, Path(tmp), "saveAs")
-        payload = json.loads(
-            second.read_text(encoding="utf-8")
-            .split('<script id="package" type="application/json">', 1)[1]
-            .split("</script>", 1)[0]
+        folder = Path(tmp)
+        doc = export(p, folder, "saveAs")
+        prefix, payload, rest = inspect(doc)
+        show = export(p, folder, "share")
+        assert inspect(show)[1]["mode"] == "show"
+        p.close()
+        for path in (doc, show):
+            q = open_app(browser, file=path)
+            if path == show:
+                button(q, "play", "#welcome")
+            expect(q.locator(".slide")).to_have_count(2)
+            expect(q.locator("script[data-ppt-part]")).to_have_count(0)
+            if path == doc:
+                expect(q.locator("#page-list .media-badge.note")).to_have_count(1)
+                button(q, "next", "#page-controls")
+                q.locator(ACTIVE + "img").evaluate("i=>i.decode()")
+                inspect(export(q, folder, "saveAs"))
+            q.close()
+        # Broken parts must not masquerade as an editable blank project.
+        broken = folder / "broken.html"
+        broken.write_bytes(
+            doc.read_bytes().replace(b'data-ppt-part="1"', b'data-ppt-part="8"', 1)
         )
-        assert (
-            base64.b64decode(next(iter(payload["assets"].values())).split(",")[1])
-            == data["buffer"]
-        )
+        q = browser.new_page()
+        q.goto(broken.as_uri())
+        expect(q.locator("#loading")).to_contain_text("保留原文件")
+        expect(q.locator("#project-save-btn")).not_to_be_visible()
         q.close()
-    p.close()
+        # Rebuild the old monolithic export to exercise the recovery reader, too.
+        old = folder / "old.html"
+        payload["assets"] = {
+            part[0]: "data:"
+            + part[1]
+            + ";base64,"
+            + base64.b64encode(file["buffer"]).decode()
+            for part, file in zip(payload.pop("parts"), [pic, data])
+        }
+        old.write_text(
+            prefix
+            + marker
+            + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+            + "</script>"
+            + rest[rest.index('<script id="studio-code">') :],
+            encoding="utf-8",
+        )
+        for path in (doc, old):
+            q = open_app(browser)
+            upload(q, "project", path)
+            saved(q)
+            q.reload()
+            expect(q.locator(".slide")).to_have_count(2)
+            upload(q, "project", broken)
+            expect(q.locator("#project-status")).to_contain_text("导入失败")
+            expect(q.locator(".slide")).to_have_count(2)
+            inspect(export(q, folder, "saveAs"))
+            q.close()
 
 
 if __name__ == "__main__":
@@ -1337,6 +1523,7 @@ if __name__ == "__main__":
             test_timers,
             test_library,
             test_media,
+            test_video_preview,
             test_pages,
             test_file,
             test_music,

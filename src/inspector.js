@@ -249,14 +249,16 @@ function mediaForm(e) {
             }) +
             check("循环播放", "loop", e.loop) +
             check("静音", "muted", e.muted) +
-            check("显示控制条", "controls", e.controls) +
+            check("放映时显示控制条", "controls", e.controls) +
             check("返回时继续播放", "resume", e.resume) +
             num("音量 %", "volume", e.volume ?? 100, 0, 100) +
             num("开始秒数", "start", e.start || 0, 0, 86400, 0.1) +
             num("结束秒数", "end", e.end || 0, 0, 86400, 0.1) +
             "<small>结束填 0 表示播放到片尾</small>" +
             buttonRow(
-              btn("testVideo", playingFrame === e.id ? "暂停" : "预览", "play"),
+              playingFrame === e.id
+                ? btn("testVideo", "暂停", "pause")
+                : btn("testVideo", "预览", "play"),
               btn("videoPoster", "设置封面"),
             ),
         )

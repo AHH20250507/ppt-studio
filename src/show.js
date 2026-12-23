@@ -32,6 +32,7 @@ function playVideo(e) {
     return toast("无法加载视频");
   if (
     n.ended ||
+    n.currentTime >= n.duration ||
     n.currentTime < (e.start || 0) ||
     (e.end && n.currentTime >= e.end)
   )
@@ -270,7 +271,7 @@ function planAuto(ms) {
     ms ?? (pg().secs || 8) * 1000,
   );
 }
-function goShow(k, remember = true) {
+function goShow(k, remember = true, starting = false) {
   if (k < 0 || k >= D.pages.length) return;
   setShowTools(false);
   if (remember && idx !== k) {
@@ -282,7 +283,7 @@ function goShow(k, remember = true) {
     const n = nodes.get(e.id);
     if (!n) continue;
     if (e.type === "video") {
-      if (e.resume) timecodes.set(e.id, n.currentTime);
+      if (!starting && e.resume) timecodes.set(e.id, n.currentTime);
       n.pause();
     }
     if (e.type === "html") {
@@ -437,7 +438,7 @@ function startShow(at = idx, loop = false) {
   document.documentElement
     .requestFullscreen?.()
     .catch(() => toast("当前为窗口放映，按 Esc 返回"));
-  goShow(start < 0 ? locate(0, 1) : start, false);
+  goShow(start < 0 ? locate(0, 1) : start, false, true);
 }
 function exitShow() {
   if (!present) return;

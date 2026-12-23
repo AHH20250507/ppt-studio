@@ -447,26 +447,25 @@ const toData = (blob) =>
     r.onerror = () => rej(r.error);
     r.readAsDataURL(blob);
   });
+const MEDIA_BLOCK = 3 * 1024 * 1024,
+  BASE64_BLOCK = (MEDIA_BLOCK / 3) * 4;
+function decodePart(source) {
+  if (Uint8Array.fromBase64) return new Blob([Uint8Array.fromBase64(source)]);
+  const raw = atob(source),
+    bytes = new Uint8Array(raw.length);
+  for (let j = 0; j < raw.length; j++) bytes[j] = raw.charCodeAt(j);
+  return new Blob([bytes]);
+}
+const yieldToUI = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function fromData(s) {
   if (!s?.startsWith("data:")) return null;
   const start = s.indexOf(",") + 1,
     head = s.slice(5, start - 1);
   if (!head.endsWith(";base64")) return (await fetch(s)).blob();
-  // Bound temporary allocations for large videos, keeping chunks on Base64 boundaries.
   const chunks = [];
-  const block = 4194304;
-  for (let i = start; i < s.length; i += block) {
-    const source = s.slice(i, i + block);
-    let bytes;
-    if (Uint8Array.fromBase64) bytes = Uint8Array.fromBase64(source);
-    else {
-      const raw = atob(source);
-      bytes = new Uint8Array(raw.length);
-      for (let j = 0; j < raw.length; j++) bytes[j] = raw.charCodeAt(j);
-    }
-    chunks.push(new Blob([bytes]));
-    if (chunks.length % 4 === 0)
-      await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let i = start; i < s.length; i += BASE64_BLOCK) {
+    chunks.push(decodePart(s.slice(i, i + BASE64_BLOCK)));
+    if (chunks.length % 4 === 0) await yieldToUI();
   }
   return new Blob(chunks, { type: head.slice(0, -7) });
 }
@@ -629,10 +628,28 @@ async function migrate() {
     idx: r.slideIdx || 0,
   };
 }
-const payload = $("#package");
+// Keep large binary data out of the manifest and out of the reusable editor shell.
+// A single HTML text node can be too large to expose as a JavaScript string.
+const packageTag = '<script id="package" type="application/json">',
+  endTag = "<\/script>",
+  partTag = (i) =>
+    `<script type="application/octet-stream" data-ppt-part="${i}">`,
+  payload = $("#package"),
+  embedded = $$("script[data-ppt-part]"),
+  hasPackage = !!payload.firstChild || !!embedded.length;
 let initial = payload.textContent.trim();
 payload.textContent = "";
+for (const el of embedded) el.remove();
 const blankHTML = "<!doctype html>\n" + document.documentElement.outerHTML;
+const damaged = () =>
+  Error("项目数据不完整，请检查是否已下载完整，或使用原始备份。");
+function embeddedPart(i) {
+  const el = embedded[i];
+  if (el?.dataset.pptPart !== String(i)) throw damaged();
+  const data = el.textContent;
+  el.textContent = "";
+  return data;
+}
 function validate(doc) {
   if (
     doc?.format !== 2 ||
@@ -673,19 +690,49 @@ function validate(doc) {
     }
   }
 }
-async function unpack(data) {
+async function unpack(data, readPart = embeddedPart) {
   const doc = data.doc;
   validate(doc);
-  doc.id = uid();
-  const ids = new Map(),
-    total = refs(doc).size;
-  for (const k of refs(doc)) {
-    status(`正在还原素材 ${ids.size + 1} / ${total}`);
-    const b = await fromData(data.assets[k]);
-    if (!b) throw Error("项目内有缺失的媒体数据");
-    ids.set(k, register(b));
-    delete data.assets[k];
+  const keys = refs(doc),
+    blobs = new Map();
+  if (data.parts) {
+    // Parts are stored in order, independently of the order of references in the slides.
+    let i = 0;
+    for (const [id, type, size] of data.parts) {
+      if (
+        !keys.has(id) ||
+        blobs.has(id) ||
+        !Number.isSafeInteger(size) ||
+        size < 0
+      )
+        throw damaged();
+      const pieces = [];
+      for (let offset = 0; offset < size; offset += MEDIA_BLOCK) {
+        const block = decodePart(await readPart(i++));
+        if (block.size !== Math.min(MEDIA_BLOCK, size - offset))
+          throw damaged();
+        pieces.push(block);
+        if (i % 4 === 0) {
+          status(`正在还原素材 ${blobs.size + 1} / ${keys.size}`);
+          await yieldToUI();
+        }
+      }
+      blobs.set(id, new Blob(pieces, { type }));
+    }
+  } else {
+    for (const k of keys) {
+      status(`正在还原素材 ${blobs.size + 1} / ${keys.size}`);
+      const item = data.assets?.[k];
+      const b = item instanceof Blob ? item : await fromData(item);
+      if (!b) throw damaged();
+      blobs.set(k, b);
+      delete data.assets[k];
+    }
   }
+  if (blobs.size !== keys.size) throw damaged();
+  doc.id = uid();
+  const ids = new Map();
+  for (const [k, b] of blobs) ids.set(k, register(b));
   for (const e of [
     ...doc.tracks.flatMap(songsOf),
     ...doc.pages.flatMap((p) => p.items),
@@ -694,36 +741,115 @@ async function unpack(data) {
       if (e[name]) e[name] = ids.get(e[name]);
   return doc;
 }
+// Stream v2 projects rather than calling file.text() on potentially hundreds of MB.
+// For older exports the data URLs live in one JSON object, so consume their Base64
+// bodies incrementally as well. Never instantiate scripts from imported HTML.
+async function readProject(file) {
+  const decoder = new TextDecoder();
+  let offset = 0,
+    buffer = "";
+  async function more() {
+    if (offset >= file.size) throw damaged();
+    const bytes = await file.slice(offset, offset + BASE64_BLOCK).arrayBuffer();
+    offset += bytes.byteLength;
+    buffer += decoder.decode(bytes, { stream: offset < file.size });
+    status(`正在读取项目 ${Math.floor((100 * offset) / file.size)}%`);
+  }
+  async function until(separator) {
+    for (;;) {
+      const i = buffer.indexOf(separator);
+      if (i !== -1) {
+        const text = buffer.slice(0, i);
+        buffer = buffer.slice(i + separator.length);
+        return text;
+      }
+      if (buffer.length > 32 * 1024 * 1024) throw damaged();
+      await more();
+    }
+  }
+  await more();
+  if (!buffer.includes(packageTag)) {
+    const tmp = document.createElement("template");
+    tmp.innerHTML = await file.text();
+    const c = $("#presentation-container", tmp.content);
+    if (!c)
+      throw Error(
+        "请选择 PPT Studio 导出的 HTML 项目，普通网页请用「插入 HTML」。",
+      );
+    return legacy(c, file.name.replace(/\.html?$/i, ""));
+  }
+  await until(packageTag);
+  const assetsTag = ',"assets":{';
+  // A long document may span multiple reads before its first media reference.
+  while (!buffer.includes(endTag) && !buffer.includes(assetsTag)) {
+    if (buffer.length > 32 * 1024 * 1024) throw damaged();
+    await more();
+  }
+  const assetsAt = buffer.indexOf(assetsTag);
+  if (
+    file.size > BASE64_BLOCK &&
+    assetsAt !== -1 &&
+    (buffer.indexOf(endTag) < 0 || assetsAt < buffer.indexOf(endTag))
+  ) {
+    const data = JSON.parse((await until(assetsTag)) + "}");
+    validate(data.doc);
+    data.assets = Object.create(null);
+    const count = refs(data.doc).size;
+    for (let i = 0; i < count; i++) {
+      const head = await until(";base64,");
+      const match = /^"([\w-]+)":"data:([\w+./-]+)$/.exec(
+        i ? head.slice(1) : head,
+      );
+      if (!match || (i && head[0] !== ",")) throw damaged();
+      const chunks = [];
+      for (;;) {
+        const end = buffer.indexOf('"');
+        if (end !== -1 && end <= BASE64_BLOCK) {
+          chunks.push(decodePart(await until('"')));
+          break;
+        }
+        if (buffer.length < BASE64_BLOCK) await more();
+        else {
+          chunks.push(decodePart(buffer.slice(0, BASE64_BLOCK)));
+          buffer = buffer.slice(BASE64_BLOCK);
+        }
+      }
+      data.assets[match[1]] = new Blob(chunks, { type: match[2] });
+    }
+    if ((await until(endTag)) !== "}}") throw damaged();
+    return unpack(data);
+  }
+  const data = JSON.parse(await until(endTag));
+  return unpack(data, async (i) => {
+    const part = await until(endTag),
+      tag = partTag(i);
+    if (!part.startsWith(tag)) throw damaged();
+    return part.slice(tag.length);
+  });
+}
 async function importFile(file) {
   await persist();
   mediaJobs++;
-  const original = D;
+  const original = D,
+    version = generation;
   status("正在读取项目…");
   try {
-    const text = await file.text(),
-      match = text.match(
-        /<script id="package" type="application\/json">([\s\S]*?)<\/script>/i,
-      );
-    let doc;
-    if (match?.[1].trim()) doc = await unpack(JSON.parse(match[1]));
-    else {
-      const tmp = document.createElement("template");
-      tmp.innerHTML = text;
-      const c = $("#presentation-container", tmp.content);
-      if (!c)
-        throw Error(
-          "请选择 PPT Studio 导出的 HTML 项目，普通网页请用「插入 HTML」。",
-        );
-      doc = await legacy(c, file.name.replace(/\.html?$/i, ""));
-    }
+    const doc = await readProject(file);
     if (original !== D) throw Error("当前项目已切换，请重新打开文件");
+    if (version !== generation)
+      throw Error("读取期间项目有新修改，请保存后重新导入。");
     if ((await switchDoc(doc)) === false) {
       status("已取消导入");
       return;
     }
     toast(`已打开 ${doc.pages.length} 页 · ${doc.name}`);
   } catch (e) {
-    if (original === D) status("导入失败，原项目保留", "error");
+    if (original === D) {
+      status("导入失败，原项目保留", "error");
+      const notice = $("#project-status");
+      notice.title = "重新打开项目";
+      notice.onclick = () => execute("import");
+    }
     throw e;
   } finally {
     mediaJobs--;
@@ -748,21 +874,21 @@ async function exportHTML(mode = "edit", reuse = false) {
         { description: "PPT Studio HTML", accept: { "text/html": [".html"] } },
       ],
     });
-  const marker = '<script id="package" type="application/json">';
-  const pos = blankHTML.indexOf(marker) + marker.length;
-  if (pos < marker.length) throw Error("无法定位项目内容，请重新打开编辑器");
+  const pos = blankHTML.indexOf(packageTag) + packageTag.length;
+  if (pos < packageTag.length)
+    throw Error("无法定位项目内容，请重新打开编辑器");
   const prefix = blankHTML
     .slice(0, pos)
     .replace(/<title>.*?<\/title>/, () => `<title>${esc(doc.name)}</title>`);
-  const parts = [],
+  const download = [],
     out = handle ? await handle.createWritable() : null;
   const write = async (s) => {
     if (!out) {
-      parts.push(s);
+      download.push(new Blob([s]));
       return;
     }
     for (let i = 0; i < s.length; ) {
-      let end = Math.min(i + 4194304, s.length);
+      let end = Math.min(i + BASE64_BLOCK, s.length);
       if (
         end < s.length &&
         s.charCodeAt(end - 1) >= 0xd800 &&
@@ -774,30 +900,37 @@ async function exportHTML(mode = "edit", reuse = false) {
     }
   };
   try {
+    // Retain the previous single-JSON format for small, backward-compatible files.
+    const split = blobs.reduce((sum, b) => sum + b.size, 0) > MEDIA_BLOCK;
+    const parts = keys.map((k, i) => [
+      k,
+      blobs[i].type || "application/octet-stream",
+      blobs[i].size,
+    ]);
     await write(
-      prefix + '{"mode":"' + mode + '","doc":' + plain(doc) + ',"assets":{',
+      prefix +
+        (split
+          ? plain({ mode, doc, parts })
+          : '{"mode":"' + mode + '","doc":' + plain(doc) + ',"assets":{'),
     );
+    let n = 0;
     for (const [i, k] of keys.entries()) {
       status(`正在导出 ${i + 1} / ${keys.length}`);
       const b = blobs[i];
-      await write(
-        (i ? "," : "") +
-          JSON.stringify(k) +
-          ':"data:' +
-          (b.type || "application/octet-stream").replace(/[^\w+./-]/g, "") +
-          ";base64,",
-      );
-      for (let j = 0; j < b.size; j += 3145728) {
-        const data = await toData(b.slice(j, j + 3145728));
-        await write(data.slice(data.indexOf(",") + 1));
+      if (!split) {
+        await write((i ? "," : "") + plain(k) + ":" + plain(await toData(b)));
+        continue;
       }
-      await write('"');
+      for (let j = 0; j < b.size; j += MEDIA_BLOCK) {
+        const data = await toData(b.slice(j, j + MEDIA_BLOCK));
+        await write(endTag + partTag(n++) + data.slice(data.indexOf(",") + 1));
+      }
     }
-    await write("}}" + blankHTML.slice(pos));
+    await write((split ? "" : "}}") + blankHTML.slice(pos));
     if (out) await out.close();
     else {
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob(parts, { type: "text/html" }));
+      a.href = URL.createObjectURL(new Blob(download, { type: "text/html" }));
       a.download = name;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 45000);

@@ -324,8 +324,9 @@ async function boot() {
     mediaQuery.addEventListener("change", update);
     update();
   }
-  standalone = !!initial || location.protocol === "file:";
-  if (initial) {
+  standalone = hasPackage || location.protocol === "file:";
+  if (hasPackage) {
+    if (!initial) throw damaged();
     const content = JSON.parse(initial);
     initial = "";
     viewer = content.mode === "show";
@@ -362,11 +363,22 @@ window.addEventListener("resize", () => {
 boot()
   .catch((e) => {
     db = null;
+    if (hasPackage) {
+      // Never present a broken project as a new, saveable blank slide.
+      document.body.classList.remove("waiting");
+      document.body.classList.add("open-failed");
+      $("#loading").textContent =
+        "项目未能完整打开。请保留原文件，用新版 PPT Studio 的「打开项目」重新导入，或尝试备份。";
+      console.error(e);
+      return;
+    }
     status("未连接本机存档 · 请手动导出", "error");
     render();
     report(e);
   })
   .finally(() => {
-    document.body.classList.remove("boot");
-    layout();
+    if (!document.body.classList.contains("open-failed")) {
+      document.body.classList.remove("boot");
+      layout();
+    }
   });

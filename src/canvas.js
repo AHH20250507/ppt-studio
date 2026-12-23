@@ -427,9 +427,9 @@ function bounds(items) {
 function drawHandles() {
   const root = shell.handles;
   root.replaceChildren();
-  if (present) return;
   const a = selected();
-  if (!a.length || editing) return;
+  videoPreview(!present && !viewer && a.length === 1 ? a[0] : null);
+  if (present || !a.length || editing) return;
   const b = bounds(a);
   const box = document.createElement("div");
   box.className = "selectbox";

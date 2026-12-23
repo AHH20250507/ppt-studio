@@ -33,9 +33,25 @@ body {
   user-select: none;
   background: #eceef1;
 }
-body.boot {
-  pointer-events: none;
-  opacity: 0.45;
+#loading {
+  display: none;
+}
+body.boot > :not(#loading) {
+  visibility: hidden;
+}
+body.boot #loading {
+  display: block;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(86%, 440px);
+  font-size: 15px;
+  color: var(--muted);
+  text-align: center;
+}
+body.open-failed #loading {
+  color: var(--ink);
 }
 .waiting #studio,
 .waiting #top,
@@ -665,6 +681,71 @@ iframe.item:not(.interacting) {
 video.item:not(.interacting)::-webkit-media-controls {
   display: none;
 }
+#video-preview {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 7px 8px;
+  border: 1px solid #18223318;
+  border-radius: 23px;
+  background: #ffffffef;
+  backdrop-filter: blur(16px);
+  box-shadow:
+    0 3px 15px #17294f12,
+    0 1px 3px #17294f09;
+  color: #4e5664;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+#video-preview button {
+  background: var(--blue);
+  color: white;
+  border-radius: 50%;
+  min-width: 28px;
+  min-height: 28px;
+  height: 28px;
+}
+#video-preview button:hover {
+  background: #0065d4;
+}
+#seek-video {
+  flex: 1;
+  height: 28px;
+  touch-action: none;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+@supports selector(input::-webkit-slider-thumb) {
+  #seek-video {
+    appearance: none;
+    background: transparent;
+  }
+}
+#seek-video::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(
+    to right,
+    var(--blue) var(--progress),
+    #d6dbe3 var(--progress)
+  );
+}
+#seek-video::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--blue);
+  box-shadow: 0 1px 4px #13264725;
+}
+#seek-video:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .item.missing {
   background: #ffe2dd;
   border: 2px dashed #fa6342;
@@ -1181,6 +1262,7 @@ dialog.wide {
 .present #inspector,
 .present #top,
 .present #bottom,
+.present #video-preview,
 .present #handles {
   display: none;
 }

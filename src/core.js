@@ -179,6 +179,7 @@ function toast(message, ms = 2700) {
   toastId = setTimeout(() => (t.hidden = true), ms);
 }
 function status(s, k = "") {
+  if (document.body.classList.contains("boot")) $("#loading").textContent = s;
   const t = $("#project-status");
   t.textContent = s;
   t.className = k;
