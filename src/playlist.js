@@ -8,12 +8,12 @@ function musicDialog(t) {
     <div class="music-queue">
       <div class="line"><h3>播放列表</h3><span id="song-count"></span>${btn("addSongs", "添加音乐", "plus")}</div>
       <div id="songs" role="group" aria-label="播放列表"></div>
+      <small id="song-help"></small>
       <div class="music-preview">
-        <div class="line">${icon("note")}<span id="song-name"></span>${btn("replaceAudio", "替换")}${ib("deleteAudio", "delete", "移除选中曲目")}</div>
+        <div class="line">${icon("note")}<span id="song-name"></span>${btn("replaceAudio", "替换")}</div>
         <div class="line"><button type="button" id="audition" class="square" aria-label="试听">${icon("play")}</button><input type="range" aria-label="试听进度" id="seek-audio" min="0" max="0" step="0.1" value="0"><small id="music-time"></small></div>
       </div>
       <label>起播 / 秒<input name="offset" type="number" min="0" max="86400" step="0.1" required></label>
-      <label>播放时按 ↓<select name="down"></select></label>
     </div>
     <div class="music-options">
       <h3>播放设置</h3>
@@ -64,8 +64,7 @@ act.music = () => {
   });
   const form = $("form", shell.modal);
   const fields = form.elements;
-  const { scope, to, stopOnDown, duckMusic, ending, mode, down, offset } =
-    fields;
+  const { scope, to, stopOnDown, duckMusic, ending, mode, offset } = fields;
   const list = $("#songs", form);
   let localMode = t.scope === "page" ? musicMode(t) : "auto";
   let sharedMode = t.scope !== "page" ? musicMode(t) : "auto";
@@ -78,34 +77,63 @@ act.music = () => {
       : t.loop
         ? "loop"
         : "stay";
+  function setCue(button, i) {
+    const end = i === songs.length - 1;
+    const stop = stopAfter(songs[i], mode.value, end);
+    const direct = end ? "翻页" : "直切";
+    const cue = stop ? "先停" : direct;
+    const action = end ? "翻页" : "播放下一首";
+    button.textContent = cue;
+    button.classList.toggle("stop-first", stop);
+    button.title = `按 ↓ ${stop ? "先停止，再按一次" : "直接"}${action}，点击改为「${stop ? direct : "先停"}」`;
+    button.setAttribute(
+      "aria-label",
+      `${songs[i].label}：${cue}。${button.title}`,
+    );
+  }
   function renderSongs() {
     const multi = songs.length > 1;
-    const local = scope.value === "page";
-    const last = selected === songs.length - 1;
+    const cues = multi && scope.value === "page";
     $("#song-count", form).textContent = songs.length + " 首";
+    const help = $("#song-help", form);
+    help.hidden = !multi;
+    help.textContent = cues
+      ? "拖动排序，点曲目旁的按钮切换 ↓ 键动作。"
+      : "拖动曲目调整播放顺序。";
     list.innerHTML = songs
       .map((song, i) => {
-        const end = i === songs.length - 1;
-        const cue = stopAfter(song, mode.value, end)
-          ? "先停"
-          : end
-            ? "翻页"
-            : "直切";
-        const attr = `data-index="${i}"`;
-        return `<div class="song-row ${i === selected ? "current" : ""}">
-        <button type="button" data-do="selectSong" ${attr} aria-pressed="${i === selected}" title="${esc(song.label)}"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc(song.label)}</span>${multi && local ? `<small>${cue}</small>` : ""}</button>
-        ${multi ? ib("songUp", "up", "上移曲目", attr + (i ? "" : " disabled")) + ib("songDown", "down", "下移曲目", attr + (end ? " disabled" : "")) : ""}
+        const label = esc(song.label);
+        return `<div class="song-row ${i === selected ? "current" : ""}" data-index="${i}">
+        <button type="button" data-do="selectSong" aria-pressed="${i === selected}" title="${label}${multi ? " · 拖动排序或按 Alt + ↑ / ↓" : ""}">
+          ${multi ? `<i class="song-grip">${icon("grip", 16)}</i>` : ""}<small>${String(i + 1).padStart(2, "0")}</small><span>${label}</span>
+        </button>
+        ${cues ? '<button type="button" data-do="toggleSongCue"></button>' : ""}
+        ${ib("deleteAudio", "delete", `删除 ${song.label}`)}
       </div>`;
       })
       .join("");
-    down.closest("label").hidden = !local || !multi;
-    down.innerHTML = opts(
-      {
-        next: last ? "直接翻页" : "直接播放下一首",
-        stop: last ? "先停止，再按 ↓ 翻页" : "先停止，再按 ↓ 播下一首",
-      },
-      stopAfter(songs[selected], mode.value, last) ? "stop" : "next",
-    );
+    $$("[data-do=toggleSongCue]", list).forEach(setCue);
+  }
+  function moveSong(from, to) {
+    if (from === to || to < 0 || to >= songs.length) return;
+    const active = songs[selected];
+    // Preserve the displayed action when a song enters or leaves the final slot.
+    const last = songs.length - 1;
+    if (scope.value === "page" && (from === last || to === last)) {
+      const nextLast = to === last ? from : last - 1;
+      songs[last].stopAfter ??= true;
+      songs[nextLast].stopAfter ??= stopAfter(
+        songs[nextLast],
+        mode.value,
+        false,
+      );
+    }
+    songs.splice(to, 0, ...songs.splice(from, 1));
+    selected = songs.indexOf(active);
+    renderSongs();
+    const target = $("[data-do=selectSong]", list.children[to]);
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest" });
   }
   function updateOptions() {
     const local = scope.value === "page";
@@ -136,7 +164,7 @@ act.music = () => {
           ? "从任意页开始放映都会播放，翻页不中断。"
           : "进入指定范围即播放，离开范围停止。"
         : multi
-          ? "进页播放第一首。选中曲目，可分别设置按 ↓ 时的动作。"
+          ? "进页播放第一首。「先停」需再按一次 ↓ 才继续。"
           : stopOnDown.checked
             ? "进入本页即播放。第一次按 ↓ 停止音乐，再按 ↓ 继续演示。"
             : "进入本页即播放，离开本页时停止。",
@@ -173,10 +201,6 @@ act.music = () => {
   stopOnDown.onchange = () => {
     songs[0].stopAfter = stopOnDown.checked;
     updateOptions();
-  };
-  down.onchange = () => {
-    songs[selected].stopAfter = down.value === "stop";
-    renderSongs();
   };
   function selectSong(i) {
     dispose?.();
@@ -227,8 +251,18 @@ act.music = () => {
     if (!el || el.dataset.do === "close" || el.disabled) return;
     ev.stopPropagation();
     const cmd = el.dataset.do;
+    const i = Number(el.closest(".song-row")?.dataset.index);
+    if (cmd === "toggleSongCue") {
+      songs[i].stopAfter = !stopAfter(
+        songs[i],
+        mode.value,
+        i === songs.length - 1,
+      );
+      return setCue(el, i);
+    }
     if (cmd === "deleteAudio") {
-      songs.splice(selected, 1);
+      const active = songs[selected];
+      songs.splice(i, 1);
       if (!songs.length) {
         stopMedia();
         D.tracks = D.tracks.filter((track) => track !== t);
@@ -236,23 +270,28 @@ act.music = () => {
         commit();
         return;
       }
-      if (songs.length === 1) stopOnDown.checked = !!songs[0].stopAfter;
-      return selectSong(Math.min(selected, songs.length - 1));
+      if (songs.length === 1) {
+        // Keep the remaining song's action from its previous position.
+        stopOnDown.checked = stopAfter(songs[0], mode.value, i === 0);
+      }
+      if (i === selected) return selectSong(Math.min(i, songs.length - 1));
+      selected = songs.indexOf(active);
+      return updateOptions();
     }
     if (cmd === "replaceAudio") return chooseFiles(true);
     if (!offset.reportValidity()) return;
     songs[selected].offset = +offset.value;
     if (cmd === "addSongs") return chooseFiles(false);
-    const i = +el.dataset.index;
-    if (cmd === "selectSong") return selectSong(i);
-    if (cmd !== "songUp" && cmd !== "songDown") return;
-    const moveTo = i + (cmd === "songUp" ? -1 : 1);
-    songs.splice(moveTo, 0, ...songs.splice(i, 1));
-    selectSong(moveTo);
+    if (cmd === "selectSong" && i !== selected) {
+      selectSong(i);
+      $(".current [data-do=selectSong]", list).focus({ preventScroll: true });
+    }
   };
+  const cancelDrag = songSorting(list, moveSong);
   shell.modal.addEventListener(
     "close",
     () => {
+      cancelDrag();
       dispose?.();
       if (!mediaJobs && !shell.modal.open) prune();
     },
@@ -261,6 +300,121 @@ act.music = () => {
   setScope();
   selectSong(0);
 };
+function songSorting(list, moveSong) {
+  const queue = list.closest(".music-queue");
+  let drag;
+  const scroller = dragScroller(list, mark);
+  function mark(y) {
+    const row = y == null ? null : listRowAt(list, y);
+    if (row === drag.target) return;
+    drag.target?.classList.remove("before", "after");
+    drag.target = row;
+    if (row && row !== drag.source)
+      row.classList.add(+row.dataset.index < drag.from ? "before" : "after");
+  }
+  function follow(ev) {
+    const { left, right, top, bottom } = list.getBoundingClientRect();
+    const { clientX: x, clientY: y } = ev;
+    if (x < left || x > right || y < top || y > bottom) {
+      scroller.stop();
+      delete queue.dataset.dragLabel;
+      return mark(null);
+    }
+    // Keep the title visible even after its original row has scrolled away.
+    queue.dataset.dragLabel ??= $("span", drag.source).textContent;
+    queue.style.setProperty(
+      "--drag-y",
+      `${y - queue.getBoundingClientRect().top}px`,
+    );
+    mark(y);
+    scroller.follow(y);
+  }
+  function cancel() {
+    if (!drag) return;
+    scroller.stop();
+    window.removeEventListener("blur", cancel);
+    mark(null);
+    delete queue.dataset.dragLabel;
+    queue.style.removeProperty("--drag-y");
+    drag.source.classList.remove("dragging");
+    list.classList.remove("sorting");
+    drag = null;
+  }
+  list.onpointerdown = (ev) => {
+    const song = ev.target.closest("[data-do=selectSong]");
+    if (
+      drag ||
+      !song ||
+      !ev.isPrimary ||
+      ev.button !== 0 ||
+      list.children.length < 2
+    )
+      return;
+    // Leave swipes on a song title free to scroll the list on touchscreens.
+    if (ev.pointerType === "touch" && !ev.target.closest(".song-grip")) return;
+    // Suppress native text selection and its competing drag inside a modal.
+    ev.preventDefault();
+    song.focus({ preventScroll: true });
+    const source = song.closest(".song-row");
+    drag = {
+      source,
+      from: +source.dataset.index,
+      id: ev.pointerId,
+      x: ev.clientX,
+      y: ev.clientY,
+    };
+    song.setPointerCapture(ev.pointerId);
+    window.addEventListener("blur", cancel);
+  };
+  list.onpointermove = (ev) => {
+    if (drag?.id !== ev.pointerId) return;
+    if (!drag.started) {
+      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 5) return;
+      drag.started = true;
+      // Capture on the list, not a button: releasing a drag must not click a song.
+      list.setPointerCapture(ev.pointerId);
+      list.classList.add("sorting");
+      drag.source.classList.add("dragging");
+    }
+    follow(ev);
+  };
+  list.onpointerup = (ev) => {
+    if (drag?.id !== ev.pointerId) return;
+    if (drag.started) follow(ev);
+    const { from, target } = drag;
+    cancel();
+    if (target) moveSong(from, +target.dataset.index);
+  };
+  list.onpointercancel = list.onlostpointercapture = (ev) => {
+    if (drag?.id !== ev.pointerId) return;
+    // Moving capture from the original button to the list is not cancellation.
+    if (
+      ev.type === "lostpointercapture" &&
+      list.hasPointerCapture(ev.pointerId)
+    )
+      return;
+    cancel();
+  };
+  list.closest("form").onkeydown = (ev) => {
+    if (ev.key === "Escape" && drag) {
+      ev.preventDefault();
+      cancel();
+      return;
+    }
+    const row = ev.target.closest(".song-row");
+    if (
+      row &&
+      !drag &&
+      ev.altKey &&
+      ["ArrowUp", "ArrowDown"].includes(ev.key)
+    ) {
+      ev.preventDefault();
+      const i = +row.dataset.index;
+      moveSong(i, i + (ev.key === "ArrowUp" ? -1 : 1));
+    }
+  };
+  return cancel;
+}
 function setupAudition(t, { offset, volume }) {
   // The preview is isolated from the live soundtrack and ignores slide actions.
   const audio = document.createElement("audio"),

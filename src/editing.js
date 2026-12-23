@@ -437,11 +437,10 @@ act.overview = () => {
   $(".active", shell.modal)?.scrollIntoView({ block: "nearest" });
 };
 let sorting = null,
-  scrollFrame = 0,
   dropMark = null;
 const pageList = $("#page-list");
 document.addEventListener("dragstart", (ev) => {
-  const el = ev.target.closest("[data-layer],[data-page]");
+  const el = ev.target.closest?.("[data-layer],[data-page]");
   if (
     !el ||
     present ||
@@ -473,8 +472,8 @@ function markDrop(el, y) {
 }
 // Use the live row positions, not dragover.target: the pointer can stay
 // still while the list scrolls, or land in the gap between two thumbnails.
-function railRow(y) {
-  const rows = pageList.children;
+function listRowAt(list, y) {
+  const rows = list.children;
   let low = 0,
     high = rows.length - 1;
   while (low < high) {
@@ -484,49 +483,63 @@ function railRow(y) {
   }
   return rows[low];
 }
-function stopScrolling() {
-  cancelAnimationFrame(scrollFrame);
-  scrollFrame = 0;
-}
-function scrollRail(now) {
-  scrollFrame = 0;
-  if (!sorting?.speed) return;
-  const dt = clamp(now - sorting.last, 0, 50);
-  sorting.last = now;
-  // Retain fractional movement on displays with high refresh rates.
-  sorting.distance += sorting.speed * dt;
-  const delta = Math.trunc(sorting.distance);
-  sorting.distance -= delta;
-  pageList.scrollTop += delta;
-  markDrop(railRow(sorting.y), sorting.y);
-  const remaining =
-    sorting.speed < 0
-      ? pageList.scrollTop
-      : pageList.scrollHeight - pageList.scrollTop - pageList.clientHeight;
-  if (remaining > 0.5) scrollFrame = requestAnimationFrame(scrollRail);
-}
-function followDrag(y) {
-  const { top, bottom, height } = pageList.getBoundingClientRect();
-  const edge = Math.min(64, height / 4);
-  const near =
-    clamp((y - bottom + edge) / edge, 0, 1) -
-    clamp((top + edge - y) / edge, 0, 1);
-  sorting.y = y;
-  sorting.speed = near ? Math.sign(near) * (0.08 + 0.85 * near * near) : 0;
-  if (!near) return stopScrolling();
-  if (!scrollFrame) {
-    sorting.distance = 0;
-    sorting.last = performance.now();
-    scrollFrame = requestAnimationFrame(scrollRail);
+// Both native thumbnail drops and pointer-driven song sorting need to
+// update their insertion marker even when the pointer stops moving.
+function dragScroller(list, onScroll) {
+  let frame = 0,
+    last,
+    distance,
+    speed,
+    y;
+  function scroll(now) {
+    frame = 0;
+    const dt = clamp(now - last, 0, 50);
+    last = now;
+    // Retain fractional movement on displays with high refresh rates.
+    distance += speed * dt;
+    const delta = Math.trunc(distance);
+    distance -= delta;
+    list.scrollTop += delta;
+    onScroll(y);
+    const remaining =
+      speed < 0
+        ? list.scrollTop
+        : list.scrollHeight - list.scrollTop - list.clientHeight;
+    if (remaining > 0.5) frame = requestAnimationFrame(scroll);
   }
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+  }
+  function follow(clientY) {
+    y = clientY;
+    const { top, bottom, height } = list.getBoundingClientRect();
+    const edge = Math.min(64, height / 4);
+    const near =
+      clamp((y - bottom + edge) / edge, 0, 1) -
+      clamp((top + edge - y) / edge, 0, 1);
+    if (!near) return stop();
+    speed = Math.sign(near) * (0.08 + 0.85 * near * near);
+    if (!frame) {
+      distance = 0;
+      last = performance.now();
+      frame = requestAnimationFrame(scroll);
+    }
+  }
+  return { follow, stop };
 }
+const railScroll = dragScroller(pageList, (y) =>
+  markDrop(listRowAt(pageList, y), y),
+);
 function sortTarget(ev) {
   if (sorting.inRail)
-    return pageList.contains(ev.target) ? railRow(ev.clientY) : null;
+    return pageList.contains(ev.target)
+      ? listRowAt(pageList, ev.clientY)
+      : null;
   return ev.target.closest(`[data-${sorting.kind}]`);
 }
 function leaveSortArea() {
-  stopScrolling();
+  railScroll.stop();
   clearDrop();
 }
 function endSort() {
@@ -544,7 +557,7 @@ function onSortOver(ev) {
   ev.preventDefault();
   ev.dataTransfer.dropEffect = "move";
   markDrop(el, ev.clientY);
-  if (sorting.inRail) followDrag(ev.clientY);
+  if (sorting.inRail) railScroll.follow(ev.clientY);
 }
 document.addEventListener("dragenter", onSortOver);
 document.addEventListener("dragover", onSortOver);

@@ -1389,6 +1389,29 @@ dialog:has(.music-editor) {
   min-width: 0;
   gap: 13px;
 }
+.music-queue {
+  position: relative;
+}
+.music-queue[data-drag-label]::after {
+  content: attr(data-drag-label);
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  top: var(--drag-y);
+  left: 40px;
+  transform: translateY(calc(-100% - 10px));
+  max-width: calc(100% - 84px);
+  padding: 6px 12px;
+  color: #075cb6;
+  font-weight: 600;
+  background: #fffffff5;
+  border: 1px solid #1479ed33;
+  border-radius: 10px;
+  box-shadow: 0 3px 14px #0f427d1c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .music-options {
   border-left: 1px solid var(--line);
   padding-left: 24px;
@@ -1412,24 +1435,62 @@ dialog:has(.music-editor) {
   padding: 4px;
 }
 .song-row {
+  position: relative;
   display: flex;
   align-items: center;
   border-radius: 9px;
-  padding-right: 5px;
+  padding-right: 4px;
+  gap: 5px;
 }
 .song-row.current {
   background: var(--selection);
   color: #005fc8;
 }
-.song-row:not(.current):hover {
+#songs:not(.sorting) .song-row:not(.current):hover {
   background: #f6f7f9;
 }
 #songs [data-do="selectSong"] {
   flex: 1;
   background: transparent;
-  min-height: 38px;
-  gap: 10px;
-  padding: 0 9px;
+  min-height: 42px;
+  gap: 8px;
+  padding: 0 4px 0 10px;
+}
+#songs [data-do="selectSong"]:has(.song-grip) {
+  padding-left: 0;
+  cursor: grab;
+}
+.song-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  flex: 0 0 28px;
+  margin-right: -6px;
+  color: #9299a5;
+  touch-action: none;
+}
+.song-row:hover .song-grip {
+  color: #535d6a;
+}
+#songs.sorting,
+#songs.sorting * {
+  cursor: grabbing;
+}
+.song-row.dragging {
+  opacity: 0.42;
+  background: var(--selection);
+}
+.song-row.before:before,
+.song-row.after:after {
+  z-index: 1;
+  border-radius: 2px;
+}
+.song-row.before:before {
+  top: -1px;
+}
+.song-row.after:after {
+  bottom: -1px;
 }
 .song-row span {
   flex: 1;
@@ -1445,13 +1506,46 @@ dialog:has(.music-editor) {
 .song-row.current small {
   color: #126aca;
 }
-.song-row .square {
-  color: #666e78;
-  min-width: 26px;
+#songs [data-do="toggleSongCue"] {
+  flex: none;
+  border-radius: 15px;
+  min-height: 26px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #055fbd;
+  background: #e4f0ff;
 }
-.song-row .square:hover:not(:disabled) {
-  background: #ffffffbf;
-  color: #0068da;
+#songs [data-do="toggleSongCue"].stop-first {
+  color: #5c4f91;
+  background: #eeeafa;
+}
+#songs .current [data-do="toggleSongCue"] {
+  background: #ffffffde;
+}
+#songs [data-do="toggleSongCue"]:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.song-row .square {
+  color: #757d88;
+}
+.song-row .square:hover {
+  background: #ffebe9;
+  color: #cd3026;
+}
+#song-help {
+  margin: -6px 3px 0;
+  line-height: 1.6;
+}
+@media (pointer: coarse) {
+  .song-grip {
+    flex-basis: 34px;
+  }
+  #songs [data-do="toggleSongCue"],
+  .song-row .square {
+    min-height: 34px;
+    min-width: 34px;
+  }
 }
 .music-editor .music-preview {
   margin-top: auto;
@@ -1921,7 +2015,7 @@ const icons = {
   stop: "M5 5h14v14H5z",
   skipBack: "M19 5v14L8 12zM5 5v14",
   skipNext: "M5 5v14l11-7zM19 5v14",
-  up: "M6 15l6-6 6 6",
+  grip: "M8 5h.1M16 5h.1M8 12h.1M16 12h.1M8 19h.1M16 19h.1",
   down: "M6 9l6 6 6-6",
   left: "M15 6l-6 6 6 6",
   right: "M9 6l6 6-6 6",
@@ -1951,7 +2045,7 @@ const icons = {
 };
 function icon(name, size = 17) {
   return icons[name]
-    ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" fill="${name === "play" ? "currentColor" : "none"}" stroke="currentColor" stroke-width="${name === "more" ? 3.2 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`
+    ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" fill="${name === "play" ? "currentColor" : "none"}" stroke="currentColor" stroke-width="${name === "more" || name === "grip" ? 3.2 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`
     : "";
 }
 const act = {};
@@ -4674,11 +4768,10 @@ act.overview = () => {
   $(".active", shell.modal)?.scrollIntoView({ block: "nearest" });
 };
 let sorting = null,
-  scrollFrame = 0,
   dropMark = null;
 const pageList = $("#page-list");
 document.addEventListener("dragstart", (ev) => {
-  const el = ev.target.closest("[data-layer],[data-page]");
+  const el = ev.target.closest?.("[data-layer],[data-page]");
   if (
     !el ||
     present ||
@@ -4710,8 +4803,8 @@ function markDrop(el, y) {
 }
 // Use the live row positions, not dragover.target: the pointer can stay
 // still while the list scrolls, or land in the gap between two thumbnails.
-function railRow(y) {
-  const rows = pageList.children;
+function listRowAt(list, y) {
+  const rows = list.children;
   let low = 0,
     high = rows.length - 1;
   while (low < high) {
@@ -4721,49 +4814,63 @@ function railRow(y) {
   }
   return rows[low];
 }
-function stopScrolling() {
-  cancelAnimationFrame(scrollFrame);
-  scrollFrame = 0;
-}
-function scrollRail(now) {
-  scrollFrame = 0;
-  if (!sorting?.speed) return;
-  const dt = clamp(now - sorting.last, 0, 50);
-  sorting.last = now;
-  // Retain fractional movement on displays with high refresh rates.
-  sorting.distance += sorting.speed * dt;
-  const delta = Math.trunc(sorting.distance);
-  sorting.distance -= delta;
-  pageList.scrollTop += delta;
-  markDrop(railRow(sorting.y), sorting.y);
-  const remaining =
-    sorting.speed < 0
-      ? pageList.scrollTop
-      : pageList.scrollHeight - pageList.scrollTop - pageList.clientHeight;
-  if (remaining > 0.5) scrollFrame = requestAnimationFrame(scrollRail);
-}
-function followDrag(y) {
-  const { top, bottom, height } = pageList.getBoundingClientRect();
-  const edge = Math.min(64, height / 4);
-  const near =
-    clamp((y - bottom + edge) / edge, 0, 1) -
-    clamp((top + edge - y) / edge, 0, 1);
-  sorting.y = y;
-  sorting.speed = near ? Math.sign(near) * (0.08 + 0.85 * near * near) : 0;
-  if (!near) return stopScrolling();
-  if (!scrollFrame) {
-    sorting.distance = 0;
-    sorting.last = performance.now();
-    scrollFrame = requestAnimationFrame(scrollRail);
+// Both native thumbnail drops and pointer-driven song sorting need to
+// update their insertion marker even when the pointer stops moving.
+function dragScroller(list, onScroll) {
+  let frame = 0,
+    last,
+    distance,
+    speed,
+    y;
+  function scroll(now) {
+    frame = 0;
+    const dt = clamp(now - last, 0, 50);
+    last = now;
+    // Retain fractional movement on displays with high refresh rates.
+    distance += speed * dt;
+    const delta = Math.trunc(distance);
+    distance -= delta;
+    list.scrollTop += delta;
+    onScroll(y);
+    const remaining =
+      speed < 0
+        ? list.scrollTop
+        : list.scrollHeight - list.scrollTop - list.clientHeight;
+    if (remaining > 0.5) frame = requestAnimationFrame(scroll);
   }
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+  }
+  function follow(clientY) {
+    y = clientY;
+    const { top, bottom, height } = list.getBoundingClientRect();
+    const edge = Math.min(64, height / 4);
+    const near =
+      clamp((y - bottom + edge) / edge, 0, 1) -
+      clamp((top + edge - y) / edge, 0, 1);
+    if (!near) return stop();
+    speed = Math.sign(near) * (0.08 + 0.85 * near * near);
+    if (!frame) {
+      distance = 0;
+      last = performance.now();
+      frame = requestAnimationFrame(scroll);
+    }
+  }
+  return { follow, stop };
 }
+const railScroll = dragScroller(pageList, (y) =>
+  markDrop(listRowAt(pageList, y), y),
+);
 function sortTarget(ev) {
   if (sorting.inRail)
-    return pageList.contains(ev.target) ? railRow(ev.clientY) : null;
+    return pageList.contains(ev.target)
+      ? listRowAt(pageList, ev.clientY)
+      : null;
   return ev.target.closest(`[data-${sorting.kind}]`);
 }
 function leaveSortArea() {
-  stopScrolling();
+  railScroll.stop();
   clearDrop();
 }
 function endSort() {
@@ -4781,7 +4888,7 @@ function onSortOver(ev) {
   ev.preventDefault();
   ev.dataTransfer.dropEffect = "move";
   markDrop(el, ev.clientY);
-  if (sorting.inRail) followDrag(ev.clientY);
+  if (sorting.inRail) railScroll.follow(ev.clientY);
 }
 document.addEventListener("dragenter", onSortOver);
 document.addEventListener("dragover", onSortOver);
@@ -5860,12 +5967,12 @@ function musicDialog(t) {
     <div class="music-queue">
       <div class="line"><h3>播放列表</h3><span id="song-count"></span>${btn("addSongs", "添加音乐", "plus")}</div>
       <div id="songs" role="group" aria-label="播放列表"></div>
+      <small id="song-help"></small>
       <div class="music-preview">
-        <div class="line">${icon("note")}<span id="song-name"></span>${btn("replaceAudio", "替换")}${ib("deleteAudio", "delete", "移除选中曲目")}</div>
+        <div class="line">${icon("note")}<span id="song-name"></span>${btn("replaceAudio", "替换")}</div>
         <div class="line"><button type="button" id="audition" class="square" aria-label="试听">${icon("play")}</button><input type="range" aria-label="试听进度" id="seek-audio" min="0" max="0" step="0.1" value="0"><small id="music-time"></small></div>
       </div>
       <label>起播 / 秒<input name="offset" type="number" min="0" max="86400" step="0.1" required></label>
-      <label>播放时按 ↓<select name="down"></select></label>
     </div>
     <div class="music-options">
       <h3>播放设置</h3>
@@ -5916,8 +6023,7 @@ act.music = () => {
   });
   const form = $("form", shell.modal);
   const fields = form.elements;
-  const { scope, to, stopOnDown, duckMusic, ending, mode, down, offset } =
-    fields;
+  const { scope, to, stopOnDown, duckMusic, ending, mode, offset } = fields;
   const list = $("#songs", form);
   let localMode = t.scope === "page" ? musicMode(t) : "auto";
   let sharedMode = t.scope !== "page" ? musicMode(t) : "auto";
@@ -5930,34 +6036,63 @@ act.music = () => {
       : t.loop
         ? "loop"
         : "stay";
+  function setCue(button, i) {
+    const end = i === songs.length - 1;
+    const stop = stopAfter(songs[i], mode.value, end);
+    const direct = end ? "翻页" : "直切";
+    const cue = stop ? "先停" : direct;
+    const action = end ? "翻页" : "播放下一首";
+    button.textContent = cue;
+    button.classList.toggle("stop-first", stop);
+    button.title = `按 ↓ ${stop ? "先停止，再按一次" : "直接"}${action}，点击改为「${stop ? direct : "先停"}」`;
+    button.setAttribute(
+      "aria-label",
+      `${songs[i].label}：${cue}。${button.title}`,
+    );
+  }
   function renderSongs() {
     const multi = songs.length > 1;
-    const local = scope.value === "page";
-    const last = selected === songs.length - 1;
+    const cues = multi && scope.value === "page";
     $("#song-count", form).textContent = songs.length + " 首";
+    const help = $("#song-help", form);
+    help.hidden = !multi;
+    help.textContent = cues
+      ? "拖动排序，点曲目旁的按钮切换 ↓ 键动作。"
+      : "拖动曲目调整播放顺序。";
     list.innerHTML = songs
       .map((song, i) => {
-        const end = i === songs.length - 1;
-        const cue = stopAfter(song, mode.value, end)
-          ? "先停"
-          : end
-            ? "翻页"
-            : "直切";
-        const attr = `data-index="${i}"`;
-        return `<div class="song-row ${i === selected ? "current" : ""}">
-        <button type="button" data-do="selectSong" ${attr} aria-pressed="${i === selected}" title="${esc(song.label)}"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc(song.label)}</span>${multi && local ? `<small>${cue}</small>` : ""}</button>
-        ${multi ? ib("songUp", "up", "上移曲目", attr + (i ? "" : " disabled")) + ib("songDown", "down", "下移曲目", attr + (end ? " disabled" : "")) : ""}
+        const label = esc(song.label);
+        return `<div class="song-row ${i === selected ? "current" : ""}" data-index="${i}">
+        <button type="button" data-do="selectSong" aria-pressed="${i === selected}" title="${label}${multi ? " · 拖动排序或按 Alt + ↑ / ↓" : ""}">
+          ${multi ? `<i class="song-grip">${icon("grip", 16)}</i>` : ""}<small>${String(i + 1).padStart(2, "0")}</small><span>${label}</span>
+        </button>
+        ${cues ? '<button type="button" data-do="toggleSongCue"></button>' : ""}
+        ${ib("deleteAudio", "delete", `删除 ${song.label}`)}
       </div>`;
       })
       .join("");
-    down.closest("label").hidden = !local || !multi;
-    down.innerHTML = opts(
-      {
-        next: last ? "直接翻页" : "直接播放下一首",
-        stop: last ? "先停止，再按 ↓ 翻页" : "先停止，再按 ↓ 播下一首",
-      },
-      stopAfter(songs[selected], mode.value, last) ? "stop" : "next",
-    );
+    $$("[data-do=toggleSongCue]", list).forEach(setCue);
+  }
+  function moveSong(from, to) {
+    if (from === to || to < 0 || to >= songs.length) return;
+    const active = songs[selected];
+    // Preserve the displayed action when a song enters or leaves the final slot.
+    const last = songs.length - 1;
+    if (scope.value === "page" && (from === last || to === last)) {
+      const nextLast = to === last ? from : last - 1;
+      songs[last].stopAfter ??= true;
+      songs[nextLast].stopAfter ??= stopAfter(
+        songs[nextLast],
+        mode.value,
+        false,
+      );
+    }
+    songs.splice(to, 0, ...songs.splice(from, 1));
+    selected = songs.indexOf(active);
+    renderSongs();
+    const target = $("[data-do=selectSong]", list.children[to]);
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest" });
   }
   function updateOptions() {
     const local = scope.value === "page";
@@ -5988,7 +6123,7 @@ act.music = () => {
           ? "从任意页开始放映都会播放，翻页不中断。"
           : "进入指定范围即播放，离开范围停止。"
         : multi
-          ? "进页播放第一首。选中曲目，可分别设置按 ↓ 时的动作。"
+          ? "进页播放第一首。「先停」需再按一次 ↓ 才继续。"
           : stopOnDown.checked
             ? "进入本页即播放。第一次按 ↓ 停止音乐，再按 ↓ 继续演示。"
             : "进入本页即播放，离开本页时停止。",
@@ -6025,10 +6160,6 @@ act.music = () => {
   stopOnDown.onchange = () => {
     songs[0].stopAfter = stopOnDown.checked;
     updateOptions();
-  };
-  down.onchange = () => {
-    songs[selected].stopAfter = down.value === "stop";
-    renderSongs();
   };
   function selectSong(i) {
     dispose?.();
@@ -6079,8 +6210,18 @@ act.music = () => {
     if (!el || el.dataset.do === "close" || el.disabled) return;
     ev.stopPropagation();
     const cmd = el.dataset.do;
+    const i = Number(el.closest(".song-row")?.dataset.index);
+    if (cmd === "toggleSongCue") {
+      songs[i].stopAfter = !stopAfter(
+        songs[i],
+        mode.value,
+        i === songs.length - 1,
+      );
+      return setCue(el, i);
+    }
     if (cmd === "deleteAudio") {
-      songs.splice(selected, 1);
+      const active = songs[selected];
+      songs.splice(i, 1);
       if (!songs.length) {
         stopMedia();
         D.tracks = D.tracks.filter((track) => track !== t);
@@ -6088,23 +6229,28 @@ act.music = () => {
         commit();
         return;
       }
-      if (songs.length === 1) stopOnDown.checked = !!songs[0].stopAfter;
-      return selectSong(Math.min(selected, songs.length - 1));
+      if (songs.length === 1) {
+        // Keep the remaining song's action from its previous position.
+        stopOnDown.checked = stopAfter(songs[0], mode.value, i === 0);
+      }
+      if (i === selected) return selectSong(Math.min(i, songs.length - 1));
+      selected = songs.indexOf(active);
+      return updateOptions();
     }
     if (cmd === "replaceAudio") return chooseFiles(true);
     if (!offset.reportValidity()) return;
     songs[selected].offset = +offset.value;
     if (cmd === "addSongs") return chooseFiles(false);
-    const i = +el.dataset.index;
-    if (cmd === "selectSong") return selectSong(i);
-    if (cmd !== "songUp" && cmd !== "songDown") return;
-    const moveTo = i + (cmd === "songUp" ? -1 : 1);
-    songs.splice(moveTo, 0, ...songs.splice(i, 1));
-    selectSong(moveTo);
+    if (cmd === "selectSong" && i !== selected) {
+      selectSong(i);
+      $(".current [data-do=selectSong]", list).focus({ preventScroll: true });
+    }
   };
+  const cancelDrag = songSorting(list, moveSong);
   shell.modal.addEventListener(
     "close",
     () => {
+      cancelDrag();
       dispose?.();
       if (!mediaJobs && !shell.modal.open) prune();
     },
@@ -6113,6 +6259,121 @@ act.music = () => {
   setScope();
   selectSong(0);
 };
+function songSorting(list, moveSong) {
+  const queue = list.closest(".music-queue");
+  let drag;
+  const scroller = dragScroller(list, mark);
+  function mark(y) {
+    const row = y == null ? null : listRowAt(list, y);
+    if (row === drag.target) return;
+    drag.target?.classList.remove("before", "after");
+    drag.target = row;
+    if (row && row !== drag.source)
+      row.classList.add(+row.dataset.index < drag.from ? "before" : "after");
+  }
+  function follow(ev) {
+    const { left, right, top, bottom } = list.getBoundingClientRect();
+    const { clientX: x, clientY: y } = ev;
+    if (x < left || x > right || y < top || y > bottom) {
+      scroller.stop();
+      delete queue.dataset.dragLabel;
+      return mark(null);
+    }
+    // Keep the title visible even after its original row has scrolled away.
+    queue.dataset.dragLabel ??= $("span", drag.source).textContent;
+    queue.style.setProperty(
+      "--drag-y",
+      `${y - queue.getBoundingClientRect().top}px`,
+    );
+    mark(y);
+    scroller.follow(y);
+  }
+  function cancel() {
+    if (!drag) return;
+    scroller.stop();
+    window.removeEventListener("blur", cancel);
+    mark(null);
+    delete queue.dataset.dragLabel;
+    queue.style.removeProperty("--drag-y");
+    drag.source.classList.remove("dragging");
+    list.classList.remove("sorting");
+    drag = null;
+  }
+  list.onpointerdown = (ev) => {
+    const song = ev.target.closest("[data-do=selectSong]");
+    if (
+      drag ||
+      !song ||
+      !ev.isPrimary ||
+      ev.button !== 0 ||
+      list.children.length < 2
+    )
+      return;
+    // Leave swipes on a song title free to scroll the list on touchscreens.
+    if (ev.pointerType === "touch" && !ev.target.closest(".song-grip")) return;
+    // Suppress native text selection and its competing drag inside a modal.
+    ev.preventDefault();
+    song.focus({ preventScroll: true });
+    const source = song.closest(".song-row");
+    drag = {
+      source,
+      from: +source.dataset.index,
+      id: ev.pointerId,
+      x: ev.clientX,
+      y: ev.clientY,
+    };
+    song.setPointerCapture(ev.pointerId);
+    window.addEventListener("blur", cancel);
+  };
+  list.onpointermove = (ev) => {
+    if (drag?.id !== ev.pointerId) return;
+    if (!drag.started) {
+      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 5) return;
+      drag.started = true;
+      // Capture on the list, not a button: releasing a drag must not click a song.
+      list.setPointerCapture(ev.pointerId);
+      list.classList.add("sorting");
+      drag.source.classList.add("dragging");
+    }
+    follow(ev);
+  };
+  list.onpointerup = (ev) => {
+    if (drag?.id !== ev.pointerId) return;
+    if (drag.started) follow(ev);
+    const { from, target } = drag;
+    cancel();
+    if (target) moveSong(from, +target.dataset.index);
+  };
+  list.onpointercancel = list.onlostpointercapture = (ev) => {
+    if (drag?.id !== ev.pointerId) return;
+    // Moving capture from the original button to the list is not cancellation.
+    if (
+      ev.type === "lostpointercapture" &&
+      list.hasPointerCapture(ev.pointerId)
+    )
+      return;
+    cancel();
+  };
+  list.closest("form").onkeydown = (ev) => {
+    if (ev.key === "Escape" && drag) {
+      ev.preventDefault();
+      cancel();
+      return;
+    }
+    const row = ev.target.closest(".song-row");
+    if (
+      row &&
+      !drag &&
+      ev.altKey &&
+      ["ArrowUp", "ArrowDown"].includes(ev.key)
+    ) {
+      ev.preventDefault();
+      const i = +row.dataset.index;
+      moveSong(i, i + (ev.key === "ArrowUp" ? -1 : 1));
+    }
+  };
+  return cancel;
+}
 function setupAudition(t, { offset, volume }) {
   // The preview is isolated from the live soundtrack and ignores slide actions.
   const audio = document.createElement("audio"),
@@ -6989,7 +7250,7 @@ act.fit = () => setZoom(1);
 act.help = () =>
   dialog(
     "快捷键与使用提示",
-    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。音乐设置里选中每首歌，设置 ↓ 直接切歌或先停、再按切歌。末首可直接翻页或先停再翻。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑请导出 HTML。独立文件的编辑需要手动保存，放映版不显示编辑工具。插入外部网页时请仅使用可信的文件，依赖网络的内容不会自动离线化。</p>`,
+    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑请导出 HTML。独立文件的编辑需要手动保存，放映版不显示编辑工具。插入外部网页时请仅使用可信的文件，依赖网络的内容不会自动离线化。</p>`,
   );
 function probe(blob, type) {
   return new Promise((resolve) => {

@@ -669,32 +669,48 @@ def test_playlist(browser):
     button(p, "music", "#inspector")
     rows = p.locator("#songs [data-do=selectSong]")
     titles = rows.locator("span")
-    down = p.locator("[name=down]")
+    cues = p.locator("#songs [data-do=toggleSongCue]")
+    remove = p.locator("#songs [data-do=deleteAudio]")
+    preview = p.locator("#audition")
+    expect(p.locator("[data-do=songUp],[data-do=songDown],[name=down]")).to_have_count(
+        0
+    )
+    expect(remove).to_have_count(3)
     expect(titles).to_have_text(["12s.wav", "13s.wav", "14s.wav"])
+    expect(cues).to_have_text(["直切", "直切", "先停"])
     expect(p.locator("#music-time")).to_contain_text("00:12")
     p.locator("[name=offset]").fill("1.5")
-    down.select_option("stop")
-    p.locator("#audition").click()
-    button(p, "songUp", ".song-row:last-child")
-    expect(p.locator("#audition")).to_have_attribute("aria-label", "试听")
+    cues.first.click()
+    preview.click()
+    expect(preview).to_have_attribute("aria-label", "暂停试听")
+    rows.last.drag_to(rows.nth(1))
     expect(titles).to_have_text(["12s.wav", "14s.wav", "13s.wav"])
+    expect(cues).to_have_text(["先停", "先停", "翻页"])
+    cues.nth(1).click()
+    expect(cues).to_have_text(["先停", "直切", "翻页"])
+    expect(p.locator("#song-name")).to_have_text("12s.wav")
+    expect(preview).to_have_attribute("aria-label", "暂停试听")
+    expect(p.locator("[name=offset]")).to_have_value("1.5")
+    rows.nth(1).click()
+    expect(preview).to_have_attribute("aria-label", "试听")
     with p.expect_file_chooser() as picker:
         button(p, "replaceAudio", "#modal")
     assert not picker.value.is_multiple()
     picker.value.set_files(audio(15))
     expect(p.locator("#music-time")).to_contain_text("00:15")
     p.locator("[name=offset]").fill("2")
-    down.select_option("next")
-    rows.last.click()
-    button(p, "deleteAudio", "#modal")
+    remove.last.click()
+    expect(p.locator("#song-name")).to_have_text("15s.wav")
+    expect(cues).to_have_text(["先停", "翻页"])
     with p.expect_file_chooser() as picker:
         button(p, "addSongs", "#modal")
     assert picker.value.is_multiple()
     picker.value.set_files([audio(16), audio(17)])
     rows.last.click()
-    button(p, "deleteAudio", "#modal")
+    remove.last.click()
     expect(titles).to_have_text(["12s.wav", "15s.wav", "16s.wav"])
-    down.select_option("stop")
+    expect(p.locator("#song-name")).to_have_text("16s.wav")
+    expect(cues).to_have_text(["先停", "直切", "先停"])
     p.locator("[name=ending]").select_option("stay")
     submit(p)
     saved(p)
@@ -704,8 +720,13 @@ def test_playlist(browser):
     )
     button(p, "music", "#inspector")
     expect(titles).to_have_text(["12s.wav", "15s.wav", "16s.wav"])
-    expect(down).to_have_value("stop")
-    button(p, "deleteAudio", "#modal")
+    expect(cues).to_have_text(["先停", "直切", "先停"])
+    remove.first.click()
+    expect(titles).to_have_text(["15s.wav", "16s.wav"])
+    remove.first.click()
+    expect(titles).to_have_text(["16s.wav"])
+    expect(cues).to_have_count(0)
+    expect(p.locator("[name=stopOnDown]")).to_be_checked()
     button(p, "close", "#modal")  # Cancel draft deletion.
     menu(p, "tools", "check")
     expect(p.locator("#modal")).to_contain_text("3 个媒体引用 · 0 项提示")
@@ -751,6 +772,114 @@ def test_playlist(browser):
             tab.close()
 
 
+def test_playlist_sorting(browser):
+    p = open_app(browser)
+    files = [audio(i) for i in range(19, 31)]
+    files[0]["name"] = "开场乐曲 · " + "现场版" * 18 + ".wav"
+    names = [file["name"] for file in files]
+    upload(p, "audio", files)
+    saved(p)
+    button(p, "music", "#inspector")
+    queue = p.locator("#songs")
+    grips = queue.locator(".song-grip")
+    rows = queue.locator("[data-do=selectSong]")
+    cues = queue.locator("[data-do=toggleSongCue]")
+    remove = queue.locator("[data-do=deleteAudio]")
+    titles = rows.locator("span")
+    expect(titles).to_have_text(names)
+    expect(p.locator("#music-time")).to_contain_text("00:19")
+    p.locator("[name=offset]").fill("3.5")
+    cues.first.click()
+    p.locator("#audition").click()
+    box = queue.bounding_box()
+    x = box["x"] + 22
+    top, bottom = box["y"] + 4, box["y"] + box["height"] - 4
+    # Hold at either edge: the list scrolls and tracks a stationary pointer.
+    for start, y, at_limit, order in [
+        (
+            grips.first,
+            bottom,
+            "s.scrollTop+s.clientHeight>=s.scrollHeight-1",
+            names[1:] + names[:1],
+        ),
+        (grips.last, top, "s.scrollTop<1", names),
+    ]:
+        start.hover()
+        p.mouse.down()
+        p.mouse.move(x, y, steps=6)
+        p.wait_for_function(
+            "()=>{const s=document.querySelector('#songs');return " + at_limit + "}"
+        )
+        expect(p.locator(".music-queue")).to_have_attribute("data-drag-label", names[0])
+        p.mouse.up()
+        expect(titles).to_have_text(order)
+        expect(queue.locator(".current span")).to_have_text(names[0])
+        expect(queue.locator(".current [data-do=toggleSongCue]")).to_have_text("先停")
+        expect(p.locator("#audition")).to_have_attribute("aria-label", "暂停试听")
+    # Neither Escape nor a release outside of the list should commit a drag.
+    grips.nth(1).hover()
+    p.mouse.down()
+    p.mouse.move(x, top + 15, steps=5)
+    expect(queue.locator(".before")).to_have_count(1)
+    p.keyboard.press("Escape")
+    p.mouse.up()
+    expect(queue).to_be_visible()
+    expect(queue.locator(".dragging, .before, .after")).to_have_count(0)
+    rows.nth(1).drag_to(p.locator("#audition"))
+    expect(titles).to_have_text(names)
+    expect(p.locator("#song-name")).to_have_text(names[0])
+    rows.first.press("Alt+ArrowDown")
+    expect(titles.nth(1)).to_have_text(names[0])
+    expect(rows.nth(1)).to_be_focused()
+    p.keyboard.press("Alt+ArrowUp")
+    expect(titles).to_have_text(names)
+    rows.first.drag_to(remove.nth(2))
+    expect(titles).to_have_text(names[1:3] + names[:1] + names[3:])
+    remove.first.click()
+    expect(titles).to_have_text(names[2:3] + names[:1] + names[3:])
+    expect(p.locator("#audition")).to_have_attribute("aria-label", "暂停试听")
+    expect(rows.nth(1)).to_have_attribute("aria-pressed", "true")
+    expect(p.locator("[name=offset]")).to_have_value("3.5")
+    p.locator("[name=scope]").select_option("range")
+    expect(cues).to_have_count(0)
+    expect(remove).to_have_count(11)
+    p.locator("[name=scope]").select_option("page")
+    expect(cues.nth(1)).to_have_text("先停")
+    submit(p)
+    saved(p)
+    p.reload()
+    button(p, "music", "#inspector")
+    expect(titles).to_have_text(names[2:3] + names[:1] + names[3:])
+    rows.nth(1).click()
+    expect(p.locator("[name=offset]")).to_have_value("3.5")
+    expect(cues.nth(1)).to_have_text("先停")
+    # Narrow layout and real touch gestures: only the grip should reorder.
+    p.set_viewport_size({"width": 390, "height": 780})
+    touch = p.context.new_cdp_session(p)
+    touch.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+
+    def swipe(item, delta):
+        rect = item.bounding_box()
+        tx, ty = rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2
+        for step in range(6):
+            touch.send(
+                "Input.dispatchTouchEvent",
+                {
+                    "type": "touchMove" if step else "touchStart",
+                    "touchPoints": [{"x": tx, "y": ty + delta * step / 5}],
+                },
+            )
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    assert queue.evaluate("s=>s.scrollWidth===s.clientWidth")
+    swipe(grips.nth(1), -42)
+    expect(titles.first).to_have_text(names[0])
+    swipe(titles.nth(2), -68)
+    p.wait_for_function("document.querySelector('#songs').scrollTop>0")
+    expect(titles).to_have_text(names[:1] + names[2:])
+    p.close()
+
+
 def test_playlist_controls(browser):
     p = open_app(browser)
     upload(p, "audio", [audio(24), audio(25)])
@@ -762,8 +891,10 @@ def test_playlist_controls(browser):
     button(p, "music", "#inspector")
     p.locator("[name=mode]").select_option("steps")
     p.locator("[name=ending]").select_option("stay")
-    p.locator("#songs [data-do=selectSong]").last.click()
-    p.locator("[name=down]").select_option("next")
+    cues = p.locator("#songs [data-do=toggleSongCue]")
+    expect(cues).to_have_text(["先停", "先停"])
+    cues.last.click()
+    expect(cues).to_have_text(["先停", "翻页"])
     submit(p)
     button(p, "play")
     assert not p.evaluate("tracks.length")
@@ -827,7 +958,7 @@ def test_playlist_controls(browser):
     # Global lists keep their cursor across pages, without eating navigation.
     button(p, "music", "#inspector")
     p.locator("[name=scope]").select_option("global")
-    expect(p.locator("[name=down]")).to_be_hidden()
+    expect(cues).to_have_count(0)
     submit(p)
     p.evaluate("tracks.length=0")
     button(p, "play")
@@ -1214,6 +1345,7 @@ if __name__ == "__main__":
             test_music_range,
             test_playlist,
             test_playlist_controls,
+            test_playlist_sorting,
             test_mouse_reset,
             test_show_tools,
             test_drag_scroll,

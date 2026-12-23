@@ -45,7 +45,7 @@ const icons = {
   stop: "M5 5h14v14H5z",
   skipBack: "M19 5v14L8 12zM5 5v14",
   skipNext: "M5 5v14l11-7zM19 5v14",
-  up: "M6 15l6-6 6 6",
+  grip: "M8 5h.1M16 5h.1M8 12h.1M16 12h.1M8 19h.1M16 19h.1",
   down: "M6 9l6 6 6-6",
   left: "M15 6l-6 6 6 6",
   right: "M9 6l6 6-6 6",
@@ -75,7 +75,7 @@ const icons = {
 };
 function icon(name, size = 17) {
   return icons[name]
-    ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" fill="${name === "play" ? "currentColor" : "none"}" stroke="currentColor" stroke-width="${name === "more" ? 3.2 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`
+    ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" fill="${name === "play" ? "currentColor" : "none"}" stroke="currentColor" stroke-width="${name === "more" || name === "grip" ? 3.2 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`
     : "";
 }
 const act = {};
