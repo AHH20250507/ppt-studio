@@ -679,6 +679,85 @@ video.item,
   border: 0;
   background: #15161a;
 }
+#stage:focus {
+  outline: none;
+}
+.web-address {
+  display: grid;
+  gap: 8px;
+}
+.web-address #web-url {
+  height: 40px;
+  font-size: 14px;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+.web-hint,
+.web-host {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.web-hint {
+  align-items: flex-start;
+  background: #f2f7ff;
+  color: #24466b;
+  padding: 14px;
+  border-radius: 12px;
+}
+.web-hint svg,
+.web-host svg {
+  flex: none;
+  color: var(--blue);
+}
+.web-hint p {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.web-host span,
+#playbar [data-do="openWeb"] span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-frame {
+  background: #fff;
+}
+.web-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+.web-status {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #f5f7fb;
+  color: #4b5670;
+  font-size: 22px;
+}
+.web-status strong {
+  font-size: 30px;
+  color: var(--ink);
+}
+.web-status svg {
+  color: var(--blue);
+}
+.web-status button {
+  background: #fff;
+  padding: 8px 20px;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  font-size: 20px;
+}
+.web-frame:not(.interacting) iframe,
 iframe.item:not(.interacting) {
   pointer-events: none;
 }
@@ -1396,6 +1475,7 @@ dialog.wide {
   color: #005bc1;
   background: #dcecff;
 }
+#playbar [data-do="openWeb"],
 #playbar [data-do="refreshWeb"],
 .show-nav,
 .show-pen {
@@ -2052,7 +2132,7 @@ dialog:has(.music-editor) {
 <header id="top"><div class="tools" id="brand"></div><nav id="insert" class="tools"></nav><div id="primary" class="tools"></div></header>
 <main id="studio">
 <aside id="page-rail"><div class="bar" id="pages-head"></div><div id="page-list"></div><div id="layers-head" class="bar"></div><div id="asset-list"></div></aside>
-<div id="stage"><div id="surface"><div id="presentation-container"></div><div id="empty-canvas" hidden><strong>双击添加文字</strong><span>也可以直接拖入图片、视频或 HTML 文件</span><div class="line"><button data-do="import">打开项目</button><button data-do="batch">批量图片建页</button></div></div><div id="handles"></div></div></div>
+<div id="stage" tabindex="-1"><div id="surface"><div id="presentation-container"></div><div id="empty-canvas" hidden><strong>双击添加文字</strong><span>也可以直接拖入图片、视频或 HTML 文件</span><div class="line"><button data-do="import">打开项目</button><button data-do="batch">批量图片建页</button></div></div><div id="handles"></div></div></div>
 <aside id="inspector"></aside>
 </main>
 <footer id="bottom"><div id="page-controls" class="tools"></div><div class="tools" id="zoom-controls"></div><div class="tools" id="status-area"><span id="project-status">正在打开…</span></div></footer>
@@ -2105,6 +2185,9 @@ const icons = {
   timer:
     "M20 14a8 8 0 1 1-16 0 8 8 0 0 1 16 0 M9 2h6m-3 0v4m6 2 2-2m-8 4v4l3 2",
   note: "M9 17V5l11-2v13M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  web: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20",
+  external:
+    "M14 4h6v6M20 4l-10 10M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5",
   html: "M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16",
   more: "M5 12h.1m6.9 0h.1m6.9 0h.1",
   play: "M6 4v16l14-8z",
@@ -2171,6 +2254,7 @@ const TYPES = {
   image: "图片",
   video: "视频",
   html: "HTML",
+  web: "在线网页",
   timer: "计时器",
   shape: "形状",
 };
@@ -2180,6 +2264,7 @@ const typeIcon = {
   shape: "shape",
   timer: "timer",
   html: "html",
+  web: "web",
   video: "video",
 };
 const page = () => ({ id: uid(), name: "", items: [], bg: "#ffffff", secs: 8 });
@@ -3145,7 +3230,7 @@ async function readProject(file) {
     const c = $("#presentation-container", tmp.content);
     if (!c)
       throw Error(
-        "请选择 PPT Studio 导出的 HTML 项目，普通网页请用「插入 HTML」。",
+        "请选择 PPT Studio 导出的 HTML 项目，普通网页请用「插入本地 HTML」。",
       );
     return legacy(c, file.name.replace(/\.html?$/i, ""));
   }
@@ -3265,7 +3350,7 @@ async function exportHTML(mode = "edit", reuse = false) {
       download.push(new Blob([s]));
       return;
     }
-    for (let i = 0; i < s.length; ) {
+    for (let i = 0; i < s.length;) {
       let end = Math.min(i + BASE64_BLOCK, s.length);
       if (
         end < s.length &&
@@ -3482,6 +3567,7 @@ function styleNode(n, e, doc = D, mini = false) {
     {
       image: e.fill ? "fullscreen-cover" : "custom-img",
       video: e.fill ? "fullscreen-video" : "custom-video",
+      web: "web-frame",
       html: e.fill ? "fullscreen-html" : "custom-html",
       text: "custom-text",
       timer: "countdown-timer custom-text",
@@ -3567,7 +3653,7 @@ function styleNode(n, e, doc = D, mini = false) {
     if (e.poster) n.poster = url(e.poster);
     else n.removeAttribute("poster");
   }
-  if (t === "html" || t === "video")
+  if (t === "html" || t === "video" || t === "web")
     n.classList.toggle("interacting", playingFrame === e.id || present);
   if (t === "image" || t === "video" || t === "html")
     n.classList.toggle("missing", !media.has(e.asset));
@@ -3575,7 +3661,8 @@ function styleNode(n, e, doc = D, mini = false) {
 }
 function liveNode(e) {
   let n = nodes.get(e.id);
-  if (n && n.dataset.key !== String(e.asset || "")) {
+  const key = e.type === "web" ? String(e.href || "") : String(e.asset || "");
+  if (n && n.dataset.key !== key) {
     n.remove();
     nodes.delete(e.id);
     n = null;
@@ -3589,7 +3676,7 @@ function liveNode(e) {
   );
   nodes.set(e.id, n);
   n.model = e;
-  n.dataset.key = e.asset || "";
+  n.dataset.key = key;
   n.draggable = false;
   if (e.type === "image") {
     n.alt = e.label || "图片";
@@ -3663,7 +3750,12 @@ function paint() {
       n.style.visibility = "";
       delete n.dataset.timerState;
     }
-    if (e.type === "html" && !present && playingFrame !== e.id) {
+    if (e.type === "web" && !present) mountWeb(n);
+    if (
+      (e.type === "html" || e.type === "web") &&
+      !present &&
+      playingFrame !== e.id
+    ) {
       const hit = document.createElement("div");
       hit.className = "item frame-shield";
       hit.dataset.assetId = e.id;
@@ -3828,6 +3920,7 @@ function preview(box, p, doc = D) {
     const n = document.createElement(pic ? "img" : "div");
     styleNode(n, e, doc, true);
     if (pic) n.src = pic;
+    else if (e.type === "web") webPlaceholder(n, e, doc);
     else if (["video", "html", "image"].includes(e.type)) {
       n.textContent =
         e.type === "html" ? "</> HTML" : e.type === "video" ? "▶ 视频" : "图片";
@@ -3875,7 +3968,12 @@ function mediaBadges(p, track) {
       )
     : "";
   const videos = p.items.filter((e) => e.type === "video").length;
-  return music + (videos ? badge("video", `本页有 ${videos} 个视频`) : "");
+  const websites = p.items.filter((e) => e.type === "web").length;
+  return (
+    music +
+    (videos ? badge("video", `本页有 ${videos} 个视频`) : "") +
+    (websites ? badge("web", `本页有 ${websites} 个在线网页`) : "")
+  );
 }
 function pageCaption(p) {
   const name = p.name?.trim() || "";
@@ -4307,20 +4405,22 @@ function actionForm(e) {
           num("延迟", "delay", e.delay || 0, 0, 60, 0.1),
         ),
     ) +
-    section(
-      "点击动作",
-      field("执行", "action", kind, actions) +
-        (kind === "link"
-          ? field("网址", "link", e.link || "https://", "text")
-          : !["none", "back"].includes(kind)
-            ? field(
-                "目标",
-                "target",
-                e.target || "",
-                Object.fromEntries([["", "选择目标"], ...targets]),
-              )
-            : ""),
-    )
+    (e.type === "web"
+      ? ""
+      : section(
+          "点击动作",
+          field("执行", "action", kind, actions) +
+            (kind === "link"
+              ? field("网址", "link", e.link || "https://", "text")
+              : !["none", "back"].includes(kind)
+                ? field(
+                    "目标",
+                    "target",
+                    e.target || "",
+                    Object.fromEntries([["", "选择目标"], ...targets]),
+                  )
+                : ""),
+        ))
   );
 }
 let recentColors = [
@@ -4371,7 +4471,8 @@ function inspector() {
             field("阴影", "shadow", e.shadow, shadows),
         );
       if (!many && e.type === "text") body += textForm(e);
-      if (!many && e.asset) body += mediaForm(e);
+      if (!many && e.type === "web") body += webForm(e);
+      else if (!many && e.asset) body += mediaForm(e);
       if (!many && e.type === "shape")
         body += section(
           "形状",
@@ -4870,6 +4971,7 @@ const layerMenu = () =>
         ["visibility", current()?.hidden ? "显示" : "隐藏", "eye"],
         ["top", "置于顶层", "layers"],
         ["bottom", "置于底层", "layers"],
+        current()?.type === "web" && ["editWeb", "修改网页地址", "web"],
         current()?.asset && ["replace", "替换素材", "photo"],
         current()?.type === "timer" && ["editTimer", "修改计时器", "timer"],
         "-",
@@ -5398,7 +5500,7 @@ function dragMove(ev) {
     }
     const node = nodes.get(e.id);
     styleNode(node, e);
-    if (e.type === "html") {
+    if (e.type === "html" || e.type === "web") {
       const hit = $(`.frame-shield[data-asset-id="${e.id}"]`);
       if (hit) placeShield(node, hit);
     }
@@ -5434,7 +5536,7 @@ shell.stage.addEventListener("dblclick", (ev) => {
   if (e.type === "text") beginEdit(e);
   if (e.type === "timer") act.editTimer();
   if (e.type === "image") act.crop();
-  if (e.type === "html") act.interact();
+  if (e.type === "html" || e.type === "web") act.interact();
   if (e.type === "video") act.testVideo();
 });
 shell.stage.addEventListener(
@@ -5762,7 +5864,7 @@ act.background = () => {
 };
 act.fill = () => {
   const e = current();
-  if (!e?.asset) return;
+  if (!e?.asset && e?.type !== "web") return;
   e.fill = e.fill ? "" : "contain";
   if (e.type === "video") {
     e.startMode = e.fill ? "auto" : "click";
@@ -5816,7 +5918,8 @@ act.interact = () => {
 };
 act.reloadFrame = () => {
   const f = nodes.get(current().id);
-  f.srcdoc = f.srcdoc;
+  if (f.model.type === "web") mountWeb(f, true);
+  else f.srcdoc = f.srcdoc;
 };
 // A fresh, paused decoder gives us the first frame of the file, even for a
 // slide that has never been opened. Do not seek or touch the live player.
@@ -6074,6 +6177,207 @@ act.timer = () => {
   timerDialog(t);
 };
 act.editTimer = () => timerDialog(current());
+
+// Online slides keep the absolute address, not a local Blob URL. This also
+// works when the exported deck is opened directly from disk on another PC.
+function webAddress(value) {
+  if (typeof value !== "string" || !/^https?:\/\/[^\s/\\?#]/i.test(value))
+    return null;
+  try {
+    const address = new URL(value);
+    if (address.username || address.password) return null;
+    return address;
+  } catch {
+    return null;
+  }
+}
+function webDialog(item) {
+  const full = !pg().items.length;
+  dialog(
+    item ? "修改网页地址" : "插入在线网页",
+    `<div class="web-address"><label for="web-url">网页地址</label><input id="web-url" autofocus required name="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com" value="${esc(item?.href)}"></div>` +
+      (item
+        ? ""
+        : `<label>显示方式<select name="size">${opts({ full: "铺满画布", box: "自由调整" }, full ? "full" : "box")}</select></label>`) +
+      `<div class="web-hint">${icon("web", 20)}<div><b>鼠标滚动网页，↑ ↓ 切换幻灯片</b><p>导出的 HTML 会保存网址，打开网页时需要联网。请使用可信的 HTTPS 网址，部分网站不允许嵌入。</p></div></div>`,
+    item ? "保存" : "插入网页",
+    ({ url, size }, form) => {
+      const raw = url.trim();
+      const address = webAddress(
+        /^[a-z][\w+.-]*:(?!\d+(?:[/?#]|$))/i.test(raw) ? raw : `https://${raw}`,
+      );
+      if (
+        !address ||
+        (!/^https?:\/\//i.test(raw) &&
+          !address.hostname.includes(".") &&
+          address.hostname !== "localhost")
+      ) {
+        $("#web-url", form).focus();
+        throw Error("请填写有效的 HTTP 或 HTTPS 网址，不要包含账号或密码。");
+      }
+      const { href, host } = address;
+      playingFrame = "";
+      if (item) {
+        if (item.label === webAddress(item.href)?.host) item.label = host;
+        item.href = href;
+        commit();
+      } else {
+        addItem(
+          newItem("web", {
+            href,
+            label: host,
+            w: D.w * 0.8,
+            h: D.h * 0.8,
+            fill: size === "full" ? "contain" : "",
+            radius: 12,
+            shadow: "none",
+          }),
+        );
+      }
+      if (address.protocol === "http:")
+        toast("浏览器可能阻止 HTTP 网页，建议改用 HTTPS 网址。", 5000);
+    },
+  );
+}
+act.web = () => webDialog();
+act.editWeb = () => webDialog(current());
+function webForm(e) {
+  const active = playingFrame === e.id;
+  return (
+    section(
+      "在线网页",
+      `<div class="web-host" title="${esc(e.href)}">${icon("web", 16)}<span>${esc(webAddress(e.href)?.host || "网址无效")}</span>${ib("editWeb", "pen", "修改网页地址")}</div>` +
+        buttonRow(
+          btn(
+            "interact",
+            active ? "结束试用" : "试用网页",
+            active ? "stop" : "play",
+          ),
+          btn("reloadFrame", "重新加载", "rotate"),
+        ) +
+        btn(
+          "openWeb",
+          "在浏览器中打开",
+          "external",
+          "在浏览器中打开",
+          "block",
+        ) +
+        `<small>${active ? "按 Esc 结束试用。" : "双击网页即可试用。"}放映时用鼠标滚动网页，按 ↑ ↓ 翻页。</small>`,
+    ) +
+    section(
+      "显示",
+      btn(
+        "fill",
+        e.fill ? "还原位置" : "铺满画布",
+        "fit",
+        e.fill ? "还原位置" : "铺满画布",
+        "block",
+      ) +
+        (!e.fill
+          ? num("圆角", "radius", e.radius || 0, 0, 999) +
+            field("阴影", "shadow", e.shadow || "none", shadows)
+          : ""),
+    )
+  );
+}
+function webPlaceholder(n, e, doc) {
+  const { w, h } = frameBox(e, doc);
+  const name = webAddress(e.href)?.host || "在线网页";
+  n.classList.add("placeholder");
+  n.textContent = name;
+  Object.assign(n.style, {
+    display: "grid",
+    fontSize: Math.min(w / Math.max(12, name.length), h / 6) + "px",
+    background: "#edf3fc",
+    color: "#235ea5",
+  });
+}
+// Keep the live frame out of thumbnails, PDFs and other slides. Do not try
+// to read the foreign document, or infer success from the iframe load event.
+function mountWeb(n, retry = false) {
+  const e = n.model;
+  if (!visibility(e) || e.alpha === 0) {
+    n.replaceChildren();
+    return;
+  }
+  if (n.firstChild && !retry) return;
+  const address = webAddress(e.href);
+  if (!address || !navigator.onLine) {
+    if (retry && address) toast("当前未联网，恢复连接后将自动重试。");
+    n.innerHTML = `<div class="web-status">${icon("web", 44)}<strong>${address ? "网页需要联网" : "网址无效"}</strong>${address ? `<span>${esc(address.host)}</span>${btn("retryWeb", "重新加载", "rotate")}` : ""}</div>`;
+    return;
+  }
+  const frame = document.createElement("iframe");
+  frame.title = `在线网页 · ${address.host}`;
+  frame.tabIndex = -1;
+  frame.referrerPolicy = "no-referrer";
+  // External sites may need their own origin for data and storage. Never
+  // grant same-origin privileges to a page hosted alongside the editor.
+  frame.setAttribute(
+    "sandbox",
+    "allow-scripts allow-forms" +
+      (address.origin !== location.origin ? " allow-same-origin" : ""),
+  );
+  frame.src = address.href;
+  n.replaceChildren(frame);
+}
+function activeWeb() {
+  return pg().items.filter(
+    (e) =>
+      e.type === "web" && e.alpha !== 0 && nodes.has(e.id) && visibility(e),
+  );
+}
+act.retryWeb = (el) => mountWeb(el.closest(".web-frame"), true);
+act.openWeb = (el) => {
+  const e = el.dataset.web ? find(el.dataset.web) : current();
+  const address = webAddress(e?.href);
+  if (!address) return toast("请检查网页地址");
+  if (present) setShowTools(false);
+  window.open(address.href, "_blank", "noopener,noreferrer");
+};
+function webControls() {
+  const pages = activeWeb();
+  const local = pg().items.some((e) => e.type === "html");
+  return (
+    (local || pages.length
+      ? btn(
+          "refreshWeb",
+          pages.length ? "重新加载网页" : "重新加载互动网页",
+          "rotate",
+        )
+      : "") +
+    pages
+      .map((e) =>
+        btn(
+          "openWeb",
+          pages.length === 1 ? "在浏览器中打开" : `打开 ${titleOf(e)}`,
+          "external",
+          e.href,
+          "",
+          `data-web="${e.id}"`,
+        ),
+      )
+      .join("")
+  );
+}
+window.addEventListener("offline", () => {
+  if ($(".slide.active .web-frame iframe"))
+    toast("网络已断开。恢复连接后可重新加载网页。", 4500);
+});
+window.addEventListener("online", () => {
+  for (const n of nodes.values())
+    if (n.model.type === "web" && $(".web-status", n)) mountWeb(n, true);
+});
+// Wheel events stay native inside the frame. A click in a foreign frame
+// changes the focused window; return keyboard focus after the browser finishes
+// that transition, without moving either document's scroll position.
+window.addEventListener("blur", () => {
+  setTimeout(() => {
+    const frame = document.activeElement;
+    if (!frame?.matches(".web-frame > iframe") || shell.modal.open) return;
+    shell.stage.focus({ preventScroll: true });
+  }, 0);
+});
 
 // Keep the first song on the original track so older single-song projects
 // and music actions (which target the page) need no migration.
@@ -7104,12 +7408,14 @@ function reveal(dir) {
     const vis = out ? !shown || enter : shown;
     const old = n.style.visibility;
     n.style.visibility = vis ? "visible" : "hidden";
+    if (e.type === "web") mountWeb(n);
     if (enter) {
       const a = animate(n, e.anim, e.duration, e.delay);
       if (a && out)
         a.onfinish = () => {
           n.style.visibility = "hidden";
           if (e.type === "video") n.pause();
+          if (e.type === "web") n.replaceChildren();
         };
     }
     if (e.type === "video") {
@@ -7163,6 +7469,7 @@ function goShow(k, remember = true, starting = false) {
       if (!starting && e.resume) timecodes.set(e.id, n.currentTime);
       n.pause();
     }
+    if (e.type === "web" && k === idx) n.replaceChildren();
     if (e.type === "html") {
       if (e.keep) n.dataset.keep = "true";
       else if (k === idx) {
@@ -7253,6 +7560,7 @@ function perform(e) {
       n.style.visibility = visible ? "hidden" : "visible";
       n.style.display = "";
       if (visible && item.type === "video") n.pause();
+      if (item.type === "web") mountWeb(n);
       if (item.type === "timer") {
         if (visible) {
           clearTimeout(tickId);
@@ -7286,6 +7594,7 @@ function perform(e) {
 shell.stage.addEventListener("click", (ev) => {
   if (!present || inkMode === "pen") return;
   const e = find(ev.target.closest(".item")?.dataset.assetId);
+  if (e?.type === "web") return;
   if (e?.action && e.action !== "none") return perform(e);
   if (e?.type === "timer") return toggleClock();
   if (e?.type === "video" && !e.background) {
@@ -7440,17 +7749,18 @@ function playbar() {
       "切换轮播",
       auto ? "on" : "",
     ) +
-    (pg().items.some((e) => e.type === "html")
-      ? btn("refreshWeb", "重新加载互动网页", "rotate")
-      : "") +
+    webControls() +
     btn("black", "黑屏", "blank", "黑屏 B") +
     btn("exit", "结束放映", "close");
   const c = $("#pen-color");
   if (c) c.oninput = () => (penColor = c.value);
 }
 act.refreshWeb = () => {
-  for (const n of nodes.values())
+  for (const n of nodes.values()) {
     if (n.tagName === "IFRAME") n.srcdoc = n.srcdoc;
+    if (n.model.type === "web" && visibility(n.model)) mountWeb(n, true);
+  }
+  setShowTools(false);
 };
 document.addEventListener("pointermove", (e) => {
   if (!present) return;
@@ -7518,6 +7828,13 @@ function showKeys(ev) {
     ev.target.closest("#show-toggle, #playbar, .timer-reset")
   )
     return false;
+  if ((k === "arrowup" || k === "arrowdown") && activeWeb().length) {
+    if (!ev.repeat) {
+      if (k === "arrowup") goShow(locate(idx - 1, -1));
+      else nextPage();
+    }
+    return true;
+  }
   if (/^\d$/.test(k)) {
     jumpCode = (jumpCode + k).slice(-5);
     $("#jump").textContent = "跳至 " + jumpCode + " 页";
@@ -7775,6 +8092,7 @@ async function pdfPage(ctx, doc, page, css, signal, unavailable) {
       n.textContent = "请在 HTML 放映版中观看视频";
     }
     // Never load or execute embedded HTML to render a static page.
+    if (e.type === "web") webPlaceholder(n, e, doc);
     if (e.type === "html") n.textContent = "交互网页";
     if (e.type === "html" || e.type === "video") {
       n.classList.add("placeholder");
@@ -7889,6 +8207,7 @@ act.pdf = () => {
       `${pages.length} 页${count ? ` · ${count} 页含视频` : ""} · 保留原画布比例`;
     $("p", info).textContent =
       (count ? "视频默认显示第一帧，右上角标注「▶ 视频」。" : "") +
+      (pages.some(has("web")) ? "在线网页仅显示网站域名。" : "") +
       (pages.some(has("html")) ? "交互网页显示为占位提示。" : "") +
       "PDF 为静态画面，播放音视频或使用计时器请导出 HTML。";
   };
@@ -7906,7 +8225,7 @@ function buildUI() {
     btn("image", "图片", "photo") +
     btn("addText", "文字", "text", "新增文字", "", 'id="add-text-btn"') +
     btn("shape", "形状", "shape") +
-    btn("mediaMenu", "媒体", "video", "视频、音乐与 HTML") +
+    btn("mediaMenu", "媒体", "video", "视频、音乐、在线网页与 HTML") +
     btn(
       "timer",
       "计时器",
@@ -7964,7 +8283,8 @@ act.mediaMenu = (el) =>
   pop(el, [
     ["video", "插入视频", "video", "", 'id="video-upload-btn"'],
     ["audio", "插入音乐", "note"],
-    ["html", "插入 HTML", "html", "", 'id="html-upload-btn"'],
+    ["web", "插入在线网页", "web"],
+    ["html", "插入本地 HTML", "html", "", 'id="html-upload-btn"'],
     ["batch", "批量图片建页", "photo"],
     "-",
     ["music", "本页音乐设置", "tool"],
@@ -8008,7 +8328,7 @@ act.fit = () => setZoom(1);
 act.help = () =>
   dialog(
     "快捷键与使用提示",
-    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。插入外部网页时请仅使用可信的文件，依赖网络的内容不会自动离线化。</p>`,
+    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址，双击网页试用。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 直接翻到上一页或下一页。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
   );
 function probe(blob, type) {
   return new Promise((resolve) => {
@@ -8070,6 +8390,14 @@ act.check = async () => {
         warn("请检查网页地址");
       if (e.type === "video" && e.end && e.end <= e.start)
         warn("视频结束时间应晚于开始时间");
+      if (e.type === "web" && !e.hidden) {
+        const address = webAddress(e.href);
+        if (!address) warn("在线网页地址无效");
+        else
+          warn(
+            `${address.host} · ${address.protocol === "http:" ? "HTTP 可能被拦截，建议用 HTTPS。" : ""}在线网页需要联网，请在放映电脑上试播`,
+          );
+      }
       if (e.poster && !media.has(e.poster)) warn("视频封面缺失");
     }
     for (const t of doc.tracks.filter((t) => t.page === p.id)) {
@@ -8174,6 +8502,15 @@ document.addEventListener("keydown", (ev) => {
   if ((k === "delete" || k === "backspace") && sel.length) {
     ev.preventDefault();
     act.remove();
+    return;
+  }
+  if (
+    playingFrame &&
+    find(playingFrame)?.type === "web" &&
+    ["arrowup", "arrowdown"].includes(k)
+  ) {
+    ev.preventDefault();
+    if (!ev.repeat) navigate(idx + (k === "arrowdown" ? 1 : -1));
     return;
   }
   if (sel.length && k.startsWith("arrow")) {

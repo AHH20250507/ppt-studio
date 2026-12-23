@@ -138,6 +138,7 @@ function styleNode(n, e, doc = D, mini = false) {
     {
       image: e.fill ? "fullscreen-cover" : "custom-img",
       video: e.fill ? "fullscreen-video" : "custom-video",
+      web: "web-frame",
       html: e.fill ? "fullscreen-html" : "custom-html",
       text: "custom-text",
       timer: "countdown-timer custom-text",
@@ -223,7 +224,7 @@ function styleNode(n, e, doc = D, mini = false) {
     if (e.poster) n.poster = url(e.poster);
     else n.removeAttribute("poster");
   }
-  if (t === "html" || t === "video")
+  if (t === "html" || t === "video" || t === "web")
     n.classList.toggle("interacting", playingFrame === e.id || present);
   if (t === "image" || t === "video" || t === "html")
     n.classList.toggle("missing", !media.has(e.asset));
@@ -231,7 +232,8 @@ function styleNode(n, e, doc = D, mini = false) {
 }
 function liveNode(e) {
   let n = nodes.get(e.id);
-  if (n && n.dataset.key !== String(e.asset || "")) {
+  const key = e.type === "web" ? String(e.href || "") : String(e.asset || "");
+  if (n && n.dataset.key !== key) {
     n.remove();
     nodes.delete(e.id);
     n = null;
@@ -245,7 +247,7 @@ function liveNode(e) {
   );
   nodes.set(e.id, n);
   n.model = e;
-  n.dataset.key = e.asset || "";
+  n.dataset.key = key;
   n.draggable = false;
   if (e.type === "image") {
     n.alt = e.label || "图片";
@@ -319,7 +321,12 @@ function paint() {
       n.style.visibility = "";
       delete n.dataset.timerState;
     }
-    if (e.type === "html" && !present && playingFrame !== e.id) {
+    if (e.type === "web" && !present) mountWeb(n);
+    if (
+      (e.type === "html" || e.type === "web") &&
+      !present &&
+      playingFrame !== e.id
+    ) {
       const hit = document.createElement("div");
       hit.className = "item frame-shield";
       hit.dataset.assetId = e.id;
@@ -484,6 +491,7 @@ function preview(box, p, doc = D) {
     const n = document.createElement(pic ? "img" : "div");
     styleNode(n, e, doc, true);
     if (pic) n.src = pic;
+    else if (e.type === "web") webPlaceholder(n, e, doc);
     else if (["video", "html", "image"].includes(e.type)) {
       n.textContent =
         e.type === "html" ? "</> HTML" : e.type === "video" ? "▶ 视频" : "图片";
@@ -531,7 +539,12 @@ function mediaBadges(p, track) {
       )
     : "";
   const videos = p.items.filter((e) => e.type === "video").length;
-  return music + (videos ? badge("video", `本页有 ${videos} 个视频`) : "");
+  const websites = p.items.filter((e) => e.type === "web").length;
+  return (
+    music +
+    (videos ? badge("video", `本页有 ${videos} 个视频`) : "") +
+    (websites ? badge("web", `本页有 ${websites} 个在线网页`) : "")
+  );
 }
 function pageCaption(p) {
   const name = p.name?.trim() || "";

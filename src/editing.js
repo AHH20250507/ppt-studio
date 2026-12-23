@@ -279,6 +279,7 @@ const layerMenu = () =>
         ["visibility", current()?.hidden ? "显示" : "隐藏", "eye"],
         ["top", "置于顶层", "layers"],
         ["bottom", "置于底层", "layers"],
+        current()?.type === "web" && ["editWeb", "修改网页地址", "web"],
         current()?.asset && ["replace", "替换素材", "photo"],
         current()?.type === "timer" && ["editTimer", "修改计时器", "timer"],
         "-",
@@ -807,7 +808,7 @@ function dragMove(ev) {
     }
     const node = nodes.get(e.id);
     styleNode(node, e);
-    if (e.type === "html") {
+    if (e.type === "html" || e.type === "web") {
       const hit = $(`.frame-shield[data-asset-id="${e.id}"]`);
       if (hit) placeShield(node, hit);
     }
@@ -843,7 +844,7 @@ shell.stage.addEventListener("dblclick", (ev) => {
   if (e.type === "text") beginEdit(e);
   if (e.type === "timer") act.editTimer();
   if (e.type === "image") act.crop();
-  if (e.type === "html") act.interact();
+  if (e.type === "html" || e.type === "web") act.interact();
   if (e.type === "video") act.testVideo();
 });
 shell.stage.addEventListener(

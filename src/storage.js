@@ -774,7 +774,7 @@ async function readProject(file) {
     const c = $("#presentation-container", tmp.content);
     if (!c)
       throw Error(
-        "请选择 PPT Studio 导出的 HTML 项目，普通网页请用「插入 HTML」。",
+        "请选择 PPT Studio 导出的 HTML 项目，普通网页请用「插入本地 HTML」。",
       );
     return legacy(c, file.name.replace(/\.html?$/i, ""));
   }
@@ -894,7 +894,7 @@ async function exportHTML(mode = "edit", reuse = false) {
       download.push(new Blob([s]));
       return;
     }
-    for (let i = 0; i < s.length; ) {
+    for (let i = 0; i < s.length;) {
       let end = Math.min(i + BASE64_BLOCK, s.length);
       if (
         end < s.length &&

@@ -21,6 +21,7 @@ js = "\n".join(
         "inspector",
         "editing",
         "media",
+        "web",
         "music",
         "playlist",
         "show",

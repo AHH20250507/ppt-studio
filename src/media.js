@@ -296,7 +296,7 @@ act.background = () => {
 };
 act.fill = () => {
   const e = current();
-  if (!e?.asset) return;
+  if (!e?.asset && e?.type !== "web") return;
   e.fill = e.fill ? "" : "contain";
   if (e.type === "video") {
     e.startMode = e.fill ? "auto" : "click";
@@ -350,7 +350,8 @@ act.interact = () => {
 };
 act.reloadFrame = () => {
   const f = nodes.get(current().id);
-  f.srcdoc = f.srcdoc;
+  if (f.model.type === "web") mountWeb(f, true);
+  else f.srcdoc = f.srcdoc;
 };
 // A fresh, paused decoder gives us the first frame of the file, even for a
 // slide that has never been opened. Do not seek or touch the live player.

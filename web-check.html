@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>在线网页试播 · PPT Studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          500 2.1vw/1.6 -apple-system,
+          BlinkMacSystemFont,
+          "Microsoft YaHei UI",
+          sans-serif;
+        color: #13243f;
+      }
+      section {
+        min-height: 100vh;
+        padding: 8vw 10vw;
+        display: grid;
+        grid-template-columns: 3fr 2fr;
+        align-items: center;
+        background:
+          radial-gradient(ellipse at 77% 69%, #bfd9ff, transparent 52%),
+          linear-gradient(125deg, #fff, #edf4ff);
+      }
+      small {
+        display: flex;
+        align-items: center;
+        gap: 0.7em;
+        letter-spacing: 0.06em;
+        font-size: 0.74em;
+        color: #1565cf;
+      }
+      small::before {
+        content: "";
+        width: 0.55em;
+        height: 0.55em;
+        background: currentColor;
+        border-radius: 50%;
+      }
+      h1,
+      h2 {
+        font-size: 2.8em;
+        line-height: 1.22;
+        margin: 0.38em 0;
+        letter-spacing: -0.04em;
+      }
+      p {
+        color: #435671;
+        margin: 0;
+        max-width: 20em;
+      }
+      .mouse {
+        width: 14vw;
+        height: 22vw;
+        border-radius: 50% / 36%;
+        margin: auto;
+        transform: rotate(12deg);
+        background: linear-gradient(
+          115deg,
+          #dbe2ed,
+          #fff 26%,
+          #f7faff 75%,
+          #b3c3db
+        );
+        box-shadow:
+          inset 0.2vw 0.4vw 0.45vw white,
+          inset -0.35vw -0.45vw 0.7vw #889cb657,
+          0.2vw 0.42vw 0.1vw #a2b6d1,
+          0.9vw 2.2vw 2.5vw #12376836;
+      }
+      .mouse::before {
+        display: block;
+        content: "";
+        width: 1.5vw;
+        height: 3.9vw;
+        border-radius: 1vw;
+        background: linear-gradient(90deg, #2978ed, #0e5dce);
+        box-shadow: inset 0 0.24vw 0.4vw #17316b66;
+        position: absolute;
+        top: 16%;
+        left: calc(50% - 0.75vw);
+      }
+      .mouse::after {
+        content: "";
+        position: absolute;
+        top: 42%;
+        left: calc(50% - 0.83vw);
+        width: 1.3vw;
+        height: 1.3vw;
+        transform: rotate(45deg);
+        border: solid #236adb;
+        border-width: 0 0.36vw 0.36vw 0;
+      }
+      section + section {
+        background:
+          radial-gradient(ellipse at 81% 61%, #1d53a9, transparent 45%), #101c34;
+        color: white;
+      }
+      section + section small {
+        color: #86bcff;
+      }
+      section + section p {
+        color: #d4e4ff;
+      }
+      .keys {
+        display: flex;
+        gap: 1.8vw;
+        justify-content: center;
+      }
+      kbd {
+        display: grid;
+        place-items: center;
+        width: 12vw;
+        height: 12vw;
+        border-radius: 2.4vw;
+        font:
+          6.5vw Arial,
+          sans-serif;
+        color: #162d59;
+        background: linear-gradient(140deg, #fff, #dfe7fa);
+        box-shadow:
+          0 0.75vw #a1b2d0,
+          0 1.6vw 2.3vw #0004;
+      }
+      kbd + kbd {
+        background: linear-gradient(140deg, #5bacff, #1767f4);
+        box-shadow:
+          0 0.75vw #1152bd,
+          0 1.6vw 2.3vw #0004;
+        color: white;
+      }
+      @media (max-aspect-ratio: 1) {
+        section {
+          grid-template-columns: 1fr;
+          align-content: center;
+          gap: 14vw;
+          font-size: 3.6vw;
+        }
+        .keys,
+        .mouse {
+          scale: 1.5;
+        }
+        .mouse {
+          margin: 4vw auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section>
+      <div>
+        <small>在线网页已加载</small>
+        <h1>试试鼠标滚轮</h1>
+        <p>向下滚动，看看网页的下半部分。<br />幻灯片会停留在当前页。</p>
+      </div>
+      <div class="mouse" aria-hidden="true"></div>
+    </section>
+    <section>
+      <div>
+        <small>已到网页底部</small>
+        <h2>用方向键翻页</h2>
+        <p>
+          先用鼠标点一下这段文字，<br />再按键盘上的 ↓ 切换到下一张幻灯片，<br />或按
+          ↑ 回到上一张。
+        </p>
+      </div>
+      <div class="keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd></div>
+    </section>
+  </body>
+</html>

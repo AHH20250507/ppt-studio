@@ -8,7 +8,7 @@ function buildUI() {
     btn("image", "图片", "photo") +
     btn("addText", "文字", "text", "新增文字", "", 'id="add-text-btn"') +
     btn("shape", "形状", "shape") +
-    btn("mediaMenu", "媒体", "video", "视频、音乐与 HTML") +
+    btn("mediaMenu", "媒体", "video", "视频、音乐、在线网页与 HTML") +
     btn(
       "timer",
       "计时器",
@@ -66,7 +66,8 @@ act.mediaMenu = (el) =>
   pop(el, [
     ["video", "插入视频", "video", "", 'id="video-upload-btn"'],
     ["audio", "插入音乐", "note"],
-    ["html", "插入 HTML", "html", "", 'id="html-upload-btn"'],
+    ["web", "插入在线网页", "web"],
+    ["html", "插入本地 HTML", "html", "", 'id="html-upload-btn"'],
     ["batch", "批量图片建页", "photo"],
     "-",
     ["music", "本页音乐设置", "tool"],
@@ -110,7 +111,7 @@ act.fit = () => setZoom(1);
 act.help = () =>
   dialog(
     "快捷键与使用提示",
-    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。插入外部网页时请仅使用可信的文件，依赖网络的内容不会自动离线化。</p>`,
+    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址，双击网页试用。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 直接翻到上一页或下一页。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
   );
 function probe(blob, type) {
   return new Promise((resolve) => {
@@ -172,6 +173,14 @@ act.check = async () => {
         warn("请检查网页地址");
       if (e.type === "video" && e.end && e.end <= e.start)
         warn("视频结束时间应晚于开始时间");
+      if (e.type === "web" && !e.hidden) {
+        const address = webAddress(e.href);
+        if (!address) warn("在线网页地址无效");
+        else
+          warn(
+            `${address.host} · ${address.protocol === "http:" ? "HTTP 可能被拦截，建议用 HTTPS。" : ""}在线网页需要联网，请在放映电脑上试播`,
+          );
+      }
       if (e.poster && !media.has(e.poster)) warn("视频封面缺失");
     }
     for (const t of doc.tracks.filter((t) => t.page === p.id)) {
@@ -276,6 +285,15 @@ document.addEventListener("keydown", (ev) => {
   if ((k === "delete" || k === "backspace") && sel.length) {
     ev.preventDefault();
     act.remove();
+    return;
+  }
+  if (
+    playingFrame &&
+    find(playingFrame)?.type === "web" &&
+    ["arrowup", "arrowdown"].includes(k)
+  ) {
+    ev.preventDefault();
+    if (!ev.repeat) navigate(idx + (k === "arrowdown" ? 1 : -1));
     return;
   }
   if (sel.length && k.startsWith("arrow")) {

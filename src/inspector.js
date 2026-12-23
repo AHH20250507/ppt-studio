@@ -292,20 +292,22 @@ function actionForm(e) {
           num("延迟", "delay", e.delay || 0, 0, 60, 0.1),
         ),
     ) +
-    section(
-      "点击动作",
-      field("执行", "action", kind, actions) +
-        (kind === "link"
-          ? field("网址", "link", e.link || "https://", "text")
-          : !["none", "back"].includes(kind)
-            ? field(
-                "目标",
-                "target",
-                e.target || "",
-                Object.fromEntries([["", "选择目标"], ...targets]),
-              )
-            : ""),
-    )
+    (e.type === "web"
+      ? ""
+      : section(
+          "点击动作",
+          field("执行", "action", kind, actions) +
+            (kind === "link"
+              ? field("网址", "link", e.link || "https://", "text")
+              : !["none", "back"].includes(kind)
+                ? field(
+                    "目标",
+                    "target",
+                    e.target || "",
+                    Object.fromEntries([["", "选择目标"], ...targets]),
+                  )
+                : ""),
+        ))
   );
 }
 let recentColors = [
@@ -356,7 +358,8 @@ function inspector() {
             field("阴影", "shadow", e.shadow, shadows),
         );
       if (!many && e.type === "text") body += textForm(e);
-      if (!many && e.asset) body += mediaForm(e);
+      if (!many && e.type === "web") body += webForm(e);
+      else if (!many && e.asset) body += mediaForm(e);
       if (!many && e.type === "shape")
         body += section(
           "形状",

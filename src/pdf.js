@@ -200,6 +200,7 @@ async function pdfPage(ctx, doc, page, css, signal, unavailable) {
       n.textContent = "请在 HTML 放映版中观看视频";
     }
     // Never load or execute embedded HTML to render a static page.
+    if (e.type === "web") webPlaceholder(n, e, doc);
     if (e.type === "html") n.textContent = "交互网页";
     if (e.type === "html" || e.type === "video") {
       n.classList.add("placeholder");
@@ -314,6 +315,7 @@ act.pdf = () => {
       `${pages.length} 页${count ? ` · ${count} 页含视频` : ""} · 保留原画布比例`;
     $("p", info).textContent =
       (count ? "视频默认显示第一帧，右上角标注「▶ 视频」。" : "") +
+      (pages.some(has("web")) ? "在线网页仅显示网站域名。" : "") +
       (pages.some(has("html")) ? "交互网页显示为占位提示。" : "") +
       "PDF 为静态画面，播放音视频或使用计时器请导出 HTML。";
   };

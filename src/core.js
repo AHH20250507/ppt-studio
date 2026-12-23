@@ -38,6 +38,9 @@ const icons = {
   timer:
     "M20 14a8 8 0 1 1-16 0 8 8 0 0 1 16 0 M9 2h6m-3 0v4m6 2 2-2m-8 4v4l3 2",
   note: "M9 17V5l11-2v13M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  web: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20",
+  external:
+    "M14 4h6v6M20 4l-10 10M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5",
   html: "M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16",
   more: "M5 12h.1m6.9 0h.1m6.9 0h.1",
   play: "M6 4v16l14-8z",
@@ -104,6 +107,7 @@ const TYPES = {
   image: "图片",
   video: "视频",
   html: "HTML",
+  web: "在线网页",
   timer: "计时器",
   shape: "形状",
 };
@@ -113,6 +117,7 @@ const typeIcon = {
   shape: "shape",
   timer: "timer",
   html: "html",
+  web: "web",
   video: "video",
 };
 const page = () => ({ id: uid(), name: "", items: [], bg: "#ffffff", secs: 8 });

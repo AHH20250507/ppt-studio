@@ -1589,6 +1589,165 @@ def test_pdf(browser):
     p.close()
 
 
+def test_online_web(browser):
+    # Return a scrollable, independent site, not the app's document or a srcdoc.
+    site = "https://slides.test/"
+    address = site + "guide?q=x&view=long#intro"
+    selector = ACTIVE + ".web-frame iframe"
+    requests = []
+
+    def serve(route):
+        req = route.request
+        requests.append((req.url, req.headers.get("referer")))
+        route.fulfill(
+            content_type="text/html; charset=utf-8",
+            body="""<!doctype html>
+          <meta charset="utf-8"><body style="margin:0;min-height:6500px">
+          <div id="intro">Web page</div>
+          <button style="position:fixed;inset:40% 20%" onclick="this.textContent='Clicked'">Click</button>
+          <input style="position:fixed;top:8%;height:12%;width:60%;left:20%" onclick="this.value='Clicked'">
+          <script>addEventListener('keydown',e=>{e.preventDefault();document.title='Key caught'})</script>""",
+        )
+
+    def check_keys(q):
+        frame = q.frame_locator(selector)
+        expect(frame.locator("#intro")).to_have_text("Web page")
+        f = q.locator(selector).element_handle().content_frame()
+        assert f.url == address, f.url
+        expect(q.locator(selector)).to_have_attribute("tabindex", "-1")
+        frame.locator("button").hover()
+        q.mouse.wheel(0, 600)
+        f.wait_for_function("scrollY > 120")
+        q.mouse.wheel(0, -300)
+        f.wait_for_function("scrollY < 500")
+        frame.locator("button").click()
+        expect(frame.locator("button")).to_have_text("Clicked")
+        expect(q.locator("#stage")).to_be_focused()
+        frame.locator("input").click()
+        expect(frame.locator("input")).to_have_value("Clicked")
+        expect(q.locator("#stage")).to_be_focused()
+        expect(q.locator(".slide.active")).to_have_attribute(
+            "data-page-name", "第 2 页"
+        )
+        q.keyboard.press("ArrowDown")
+        expect(q.locator(".slide.active")).to_have_attribute(
+            "data-page-name", "第 3 页"
+        )
+        expect(q.locator("iframe")).to_have_count(0)
+        q.keyboard.press("ArrowUp")
+        expect(frame.locator("#intro")).to_be_visible()
+        q.locator(selector).click()
+        expect(q.locator("#stage")).to_be_focused()
+        q.keyboard.press("ArrowUp")
+        expect(q.locator(".slide.active")).to_have_attribute(
+            "data-page-name", "第 1 页"
+        )
+
+    p = open_app(browser)
+    p.route(site + "**", serve)
+    button(p, "add")
+    menu(p, "mediaMenu", "web")
+    for invalid in (
+        "file:///notes.html",
+        "javascript:alert(1)",
+        "not a url",
+        "https://user:pass@slides.test/",
+    ):
+        p.locator("#web-url").fill(invalid)
+        p.locator("#modal .primary").click()
+        expect(p.locator("#modal .warning")).to_be_visible()
+        expect(p.locator("iframe")).to_have_count(0)
+    p.locator("#web-url").fill("slides.test/start")
+    submit(p)
+    expect(p.locator("#page-list .media-badge.web")).to_have_count(1)
+    expect(p.locator(selector)).to_have_attribute("src", site + "start")
+    expect(p.locator("#page-list .web-frame")).to_have_text("slides.test")
+    button(p, "editWeb")
+    p.locator("#web-url").fill(address)
+    submit(p)
+    expect(p.locator(selector)).to_have_attribute("src", address)
+    button(p, "undo")
+    expect(p.locator(selector)).to_have_attribute("src", site + "start")
+    button(p, "redo")
+    expect(p.locator(selector)).to_have_attribute("src", address)
+    p.locator(ACTIVE + ".frame-shield").dblclick()
+    expect(p.locator(ACTIVE + ".web-frame.interacting")).to_be_visible()
+    button(p, "reloadFrame")
+    expect(p.frame_locator(selector).locator("#intro")).to_be_visible()
+    button(p, "interact")
+    button(p, "fill")
+    expect(p.locator("#element-toolbar")).to_be_visible()
+    button(p, "fill")
+    saved(p)
+    p.reload()
+    expect(p.locator(selector)).to_have_attribute("src", address)
+    button(p, "add")
+    button(p, "prev", "#page-controls")
+    button(p, "prev", "#page-controls")
+    saved(p)
+    menu(p, "tools", "check")
+    expect(p.locator("#modal")).to_contain_text("slides.test · 在线网页需要联网")
+    button(p, "close", "#modal")
+    before = len(requests)
+    menu(p, "exports", "pdf")
+    expect(p.locator("#modal")).to_contain_text("在线网页仅显示网站域名")
+    pics = pdf_pictures(p, 3)
+    assert pics[1]["left"] != pics[0]["left"] and len(requests) == before
+    with TemporaryDirectory() as folder:
+        docs = [export(p, Path(folder), m) for m in ("saveAs", "share")]
+        button(p, "play")
+        p.keyboard.press("ArrowDown")
+        check_keys(p)
+        p.close()
+        for i, doc in enumerate(docs):
+            requests.clear()
+            q = open_app(browser, file=doc)
+            q.route(site + "**", serve)
+            button(q, "play", "#welcome" if i else "#primary")
+            assert not requests
+            q.context.set_offline(True)
+            q.wait_for_function("!navigator.onLine")
+            q.keyboard.press("ArrowDown")
+            expect(q.locator(ACTIVE + ".web-status")).to_contain_text("网页需要联网")
+            button(q, "retryWeb")
+            expect(q.locator(ACTIVE + ".web-status")).to_be_visible()
+            assert not requests
+            q.context.set_offline(False)
+            expect(q.frame_locator(selector).locator("#intro")).to_be_visible()
+            assert requests == [(address.split("#")[0], None)], requests
+            q.locator("#show-toggle").click()
+            button(q, "refreshWeb", "#playbar")
+            expect(q.frame_locator(selector).locator("#intro")).to_be_visible()
+            assert len(requests) == 2
+            check_keys(q)
+            q.close()
+
+
+def test_web_fallback(browser):
+    p = open_app(browser)
+    url = "https://blocked.test/data"
+    p.context.route(
+        url,
+        lambda r: r.fulfill(
+            content_type="text/html",
+            body="<h1>Separate window</h1>",
+            headers={"X-Frame-Options": "DENY"},
+        ),
+    )
+    menu(p, "mediaMenu", "web")
+    p.locator("#web-url").fill(url)
+    submit(p)
+    button(p, "play")
+    p.locator("#show-toggle").click()
+    with p.expect_popup() as event:
+        button(p, "openWeb", "#playbar")
+    popup = event.value
+    expect(popup.locator("h1")).to_have_text("Separate window")
+    assert popup.evaluate("!window.opener && !document.referrer")
+    popup.close()
+    p.close()
+
+
 def test_large_file(browser):
     # Cross both the raw media and Base64 block boundaries with generated assets.
     p = open_app(browser)
@@ -1688,6 +1847,8 @@ if __name__ == "__main__":
             test_timers,
             test_library,
             test_media,
+            test_online_web,
+            test_web_fallback,
             test_video_preview,
             test_first_frame,
             test_pages,

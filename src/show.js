@@ -227,12 +227,14 @@ function reveal(dir) {
     const vis = out ? !shown || enter : shown;
     const old = n.style.visibility;
     n.style.visibility = vis ? "visible" : "hidden";
+    if (e.type === "web") mountWeb(n);
     if (enter) {
       const a = animate(n, e.anim, e.duration, e.delay);
       if (a && out)
         a.onfinish = () => {
           n.style.visibility = "hidden";
           if (e.type === "video") n.pause();
+          if (e.type === "web") n.replaceChildren();
         };
     }
     if (e.type === "video") {
@@ -286,6 +288,7 @@ function goShow(k, remember = true, starting = false) {
       if (!starting && e.resume) timecodes.set(e.id, n.currentTime);
       n.pause();
     }
+    if (e.type === "web" && k === idx) n.replaceChildren();
     if (e.type === "html") {
       if (e.keep) n.dataset.keep = "true";
       else if (k === idx) {
@@ -376,6 +379,7 @@ function perform(e) {
       n.style.visibility = visible ? "hidden" : "visible";
       n.style.display = "";
       if (visible && item.type === "video") n.pause();
+      if (item.type === "web") mountWeb(n);
       if (item.type === "timer") {
         if (visible) {
           clearTimeout(tickId);
@@ -409,6 +413,7 @@ function perform(e) {
 shell.stage.addEventListener("click", (ev) => {
   if (!present || inkMode === "pen") return;
   const e = find(ev.target.closest(".item")?.dataset.assetId);
+  if (e?.type === "web") return;
   if (e?.action && e.action !== "none") return perform(e);
   if (e?.type === "timer") return toggleClock();
   if (e?.type === "video" && !e.background) {
@@ -563,17 +568,18 @@ function playbar() {
       "切换轮播",
       auto ? "on" : "",
     ) +
-    (pg().items.some((e) => e.type === "html")
-      ? btn("refreshWeb", "重新加载互动网页", "rotate")
-      : "") +
+    webControls() +
     btn("black", "黑屏", "blank", "黑屏 B") +
     btn("exit", "结束放映", "close");
   const c = $("#pen-color");
   if (c) c.oninput = () => (penColor = c.value);
 }
 act.refreshWeb = () => {
-  for (const n of nodes.values())
+  for (const n of nodes.values()) {
     if (n.tagName === "IFRAME") n.srcdoc = n.srcdoc;
+    if (n.model.type === "web" && visibility(n.model)) mountWeb(n, true);
+  }
+  setShowTools(false);
 };
 document.addEventListener("pointermove", (e) => {
   if (!present) return;
@@ -641,6 +647,13 @@ function showKeys(ev) {
     ev.target.closest("#show-toggle, #playbar, .timer-reset")
   )
     return false;
+  if ((k === "arrowup" || k === "arrowdown") && activeWeb().length) {
+    if (!ev.repeat) {
+      if (k === "arrowup") goShow(locate(idx - 1, -1));
+      else nextPage();
+    }
+    return true;
+  }
   if (/^\d$/.test(k)) {
     jumpCode = (jumpCode + k).slice(-5);
     $("#jump").textContent = "跳至 " + jumpCode + " 页";
