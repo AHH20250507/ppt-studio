@@ -259,7 +259,8 @@ function mediaForm(e) {
               playingFrame === e.id
                 ? btn("testVideo", "暂停", "pause")
                 : btn("testVideo", "预览", "play"),
-              btn("videoPoster", "设置封面"),
+              btn("videoPoster", e.poster ? "更换封面" : "设置封面"),
+              e.poster ? btn("firstFrame", "恢复首帧") : "",
             ),
         )
       : "")

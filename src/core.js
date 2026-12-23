@@ -70,6 +70,7 @@ const icons = {
   save: "M3 3h14l4 4v14H3z M8 3v6h8V3 M8 21v-7h8v7",
   tool: "M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4M9 16v4",
   pen: "M3 21l1-5L17 3l4 4L8 20zM14 6l4 4",
+  pdf: "M5 2h9l5 5v5M14 2v6h5M5 12V2M3 21v-6h2a1.5 1.5 0 0 1 0 3H3M10 21v-6h1a3 3 0 0 1 0 6zM18 21v-6h3m-3 3h2",
   file: "M5 2h9l5 5v15H5zM14 2v6h5M9 13h6M9 17h6",
   help: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17h.1",
 };
@@ -167,8 +168,8 @@ const newItem = (type, props = {}) => ({
   alpha: 100,
   ...props,
 });
-const frameBox = (e) =>
-  e.fill ? { x: D.w / 2, y: D.h / 2, w: D.w, h: D.h } : e;
+const frameBox = (e, doc = D) =>
+  e.fill ? { x: doc.w / 2, y: doc.h / 2, w: doc.w, h: doc.h } : e;
 const mainTrack = () => D.tracks.find((t) => t.page === pg().id);
 let toastId;
 function toast(message, ms = 2700) {

@@ -352,6 +352,42 @@ act.reloadFrame = () => {
   const f = nodes.get(current().id);
   f.srcdoc = f.srcdoc;
 };
+// A fresh, paused decoder gives us the first frame of the file, even for a
+// slide that has never been opened. Do not seek or touch the live player.
+async function firstVideoFrame(asset, signal) {
+  const src = url(asset);
+  if (!src || signal?.aborted) return null;
+  const v = document.createElement("video");
+  v.muted = v.playsInline = true;
+  v.preload = "auto";
+  let timeout, cancel;
+  try {
+    await new Promise((resolve, reject) => {
+      cancel = reject;
+      timeout = setTimeout(reject, 8000);
+      signal?.addEventListener("abort", cancel, { once: true });
+      v.onerror = reject;
+      v.onloadeddata = resolve;
+      v.src = src;
+    });
+    if (!v.videoWidth || signal?.aborted) return null;
+    return await createImageBitmap(v);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener("abort", cancel);
+    v.onloadeddata = v.onerror = null;
+    v.removeAttribute("src");
+    v.load();
+  }
+}
+act.firstFrame = () => {
+  const e = current();
+  if (e?.type !== "video" || !e.poster) return;
+  delete e.poster;
+  commit();
+};
 // A single, unscaled editor control, outside the slide and its media nodes.
 // Seeking changes only the live preview, never the project or its undo history.
 const videoPreview = (() => {

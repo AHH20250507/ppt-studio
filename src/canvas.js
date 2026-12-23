@@ -131,9 +131,7 @@ function background(p) {
       : hex(p.bg || "#ffffff");
 }
 function styleNode(n, e, doc = D, mini = false) {
-  const { x, y, w, h } = e.fill
-    ? { x: doc.w / 2, y: doc.h / 2, w: doc.w, h: doc.h }
-    : e;
+  const { x, y, w, h } = frameBox(e, doc);
   const t = e.type;
   n.className =
     "item " +
@@ -270,17 +268,6 @@ function liveNode(e) {
         }
       }
     };
-    n.onloadeddata = () => {
-      if (!e.poster && !vids.has(e.asset) && media.has(e.asset))
-        try {
-          const c = document.createElement("canvas");
-          c.width = 300;
-          c.height = Math.round((n.videoHeight * 300) / n.videoWidth);
-          c.getContext("2d").drawImage(n, 0, 0, c.width, c.height);
-          vids.set(e.asset, c.toDataURL("image/jpeg", 0.68));
-          scheduleThumb();
-        } catch {}
-    };
   }
   if (e.type === "html") {
     n.title = titleOf(e);
@@ -412,7 +399,7 @@ function layout() {
   }
 }
 function bounds(items) {
-  const boxes = items.map(frameBox);
+  const boxes = items.map((e) => frameBox(e));
   const left = Math.min(...boxes.map((b) => b.x - b.w / 2)),
     right = Math.max(...boxes.map((b) => b.x + b.w / 2)),
     top = Math.min(...boxes.map((b) => b.y - b.h / 2)),
@@ -452,6 +439,33 @@ function drawHandles() {
   }
   root.append(box);
 }
+// Decode only visible thumbnails and share work across the rail, overview and
+// duplicate pages. Keep small stills, not video elements or full-size bitmaps.
+let thumbQueue = Promise.resolve();
+function videoThumbnail(asset) {
+  if (!vids.has(asset)) {
+    thumbQueue = thumbQueue
+      .then(async () => {
+        const frame = await firstVideoFrame(asset);
+        if (!frame) return "";
+        try {
+          const c = document.createElement("canvas");
+          const scale = Math.min(1, 512 / Math.max(frame.width, frame.height));
+          c.width = Math.max(1, Math.round(frame.width * scale));
+          c.height = Math.max(1, Math.round(frame.height * scale));
+          const ctx = c.getContext("2d");
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(frame, 0, 0, c.width, c.height);
+          return c.toDataURL("image/jpeg", 0.88);
+        } finally {
+          frame.close();
+        }
+      })
+      .catch(() => "");
+    vids.set(asset, thumbQueue);
+  }
+  return vids.get(asset);
+}
 function preview(box, p, doc = D) {
   const canvas = document.createElement("div");
   canvas.className = "mini";
@@ -465,7 +479,7 @@ function preview(box, p, doc = D) {
       e.type === "image"
         ? url(e.asset)
         : e.type === "video"
-          ? url(e.poster) || vids.get(e.asset)
+          ? url(e.poster)
           : "";
     const n = document.createElement(pic ? "img" : "div");
     styleNode(n, e, doc, true);
@@ -474,6 +488,16 @@ function preview(box, p, doc = D) {
       n.textContent =
         e.type === "html" ? "</> HTML" : e.type === "video" ? "▶ 视频" : "图片";
       n.classList.add("placeholder");
+      if (e.type === "video" && media.has(e.asset)) {
+        videoThumbnail(e.asset).then((src) => {
+          // A fast reorder, replacement or navigation may have rebuilt this box.
+          if (!src || !n.isConnected) return;
+          const img = new Image();
+          styleNode(img, e, doc, true);
+          img.src = src;
+          n.replaceWith(img);
+        });
+      }
     }
     canvas.append(n);
   }

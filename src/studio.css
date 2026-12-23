@@ -668,7 +668,8 @@ aside {
   }
 }
 iframe.item,
-video.item {
+video.item,
+.mini img:is(.fullscreen-video, .custom-video) {
   border: 0;
   background: #15161a;
 }
@@ -1943,6 +1944,19 @@ dialog:has(.music-editor) {
 }
 #timer-error:empty {
   display: none;
+}
+.pdf-info {
+  background: #f5f7fa;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.pdf-info output {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pdf-info p {
+  margin-top: 5px;
+  font-size: 12px;
 }
 .content .warning {
   color: #c93b33;

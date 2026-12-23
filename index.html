@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PPT Studio · 多媒体演示</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9Imxvb3AiIHgxPSIuMTIiIHkxPSIuMSIgeDI9Ii45MSIgeTI9Ii44NiI+CiAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiMxOGJjZmYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIuNDkiIHN0b3AtY29sb3I9IiMwODc2ZmYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNGU0MmVkIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJmb2xkIiB4MT0iLjYiIHkxPSIuMjciIHgyPSIuMyIgeTI9IjEiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjMTQyNmI1Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iLjYiIHN0b3AtY29sb3I9IiMxNTViZjkiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDc5ZmZmIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cGF0aCBmaWxsPSJ1cmwoI2ZvbGQpIiBkPSJNOCAxMmgxOHYzN2MwIDMtMS42IDUuMi00IDYuNUwxMy4xIDYxQzEwLjQgNjIuNiA4IDYxLjIgOCA1OFoiLz4KICA8cGF0aCBmaWxsPSJ1cmwoI2xvb3ApIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik04IDEzQzggNy41IDExLjUgNCAxNyA0aDIwYTIwIDIwIDAgMCAxIDAgNDBIMjBjLTYuOCAwLTEyIDQuNC0xMiAxMXogTTI2IDE2LjlWMzFjMCAxLjYgMS42IDIuNyAzLjIgMS44bDEyLTdjMS41LS45IDEuNS0yLjcgMC0zLjZsLTEyLTdjLTEuNi0uOS0zLjIuMS0zLjIgMS43eiIvPgo8L3N2Zz4K"><meta name="theme-color" content="#f9fafb">
-<style>:root {
+<style id="studio-style">:root {
   --ink: #202126;
   --muted: #73777f;
   --line: #e6e7eb;
@@ -674,7 +674,8 @@ aside {
   }
 }
 iframe.item,
-video.item {
+video.item,
+.mini img:is(.fullscreen-video, .custom-video) {
   border: 0;
   background: #15161a;
 }
@@ -1950,6 +1951,19 @@ dialog:has(.music-editor) {
 #timer-error:empty {
   display: none;
 }
+.pdf-info {
+  background: #f5f7fa;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.pdf-info output {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pdf-info p {
+  margin-top: 5px;
+  font-size: 12px;
+}
 .content .warning {
   color: #c93b33;
 }
@@ -2123,6 +2137,7 @@ const icons = {
   save: "M3 3h14l4 4v14H3z M8 3v6h8V3 M8 21v-7h8v7",
   tool: "M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4M9 16v4",
   pen: "M3 21l1-5L17 3l4 4L8 20zM14 6l4 4",
+  pdf: "M5 2h9l5 5v5M14 2v6h5M5 12V2M3 21v-6h2a1.5 1.5 0 0 1 0 3H3M10 21v-6h1a3 3 0 0 1 0 6zM18 21v-6h3m-3 3h2",
   file: "M5 2h9l5 5v15H5zM14 2v6h5M9 13h6M9 17h6",
   help: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17h.1",
 };
@@ -2220,8 +2235,8 @@ const newItem = (type, props = {}) => ({
   alpha: 100,
   ...props,
 });
-const frameBox = (e) =>
-  e.fill ? { x: D.w / 2, y: D.h / 2, w: D.w, h: D.h } : e;
+const frameBox = (e, doc = D) =>
+  e.fill ? { x: doc.w / 2, y: doc.h / 2, w: doc.w, h: doc.h } : e;
 const mainTrack = () => D.tracks.find((t) => t.page === pg().id);
 let toastId;
 function toast(message, ms = 2700) {
@@ -3211,6 +3226,13 @@ async function importFile(file) {
     mediaJobs--;
   }
 }
+function downloadBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 45000);
+}
 async function exportHTML(mode = "edit", reuse = false) {
   endEdit();
   const doc = clone(D),
@@ -3284,13 +3306,7 @@ async function exportHTML(mode = "edit", reuse = false) {
     }
     await write((split ? "" : "}}") + blankHTML.slice(pos));
     if (out) await out.close();
-    else {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob(download, { type: "text/html" }));
-      a.download = name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 45000);
-    }
+    else downloadBlob(new Blob(download, { type: "text/html" }), name);
     if (mode === "edit" && doc.id === D.id) {
       fileHandle = handle;
       if (start === generation) fileDirty = false;
@@ -3459,9 +3475,7 @@ function background(p) {
       : hex(p.bg || "#ffffff");
 }
 function styleNode(n, e, doc = D, mini = false) {
-  const { x, y, w, h } = e.fill
-    ? { x: doc.w / 2, y: doc.h / 2, w: doc.w, h: doc.h }
-    : e;
+  const { x, y, w, h } = frameBox(e, doc);
   const t = e.type;
   n.className =
     "item " +
@@ -3598,17 +3612,6 @@ function liveNode(e) {
         }
       }
     };
-    n.onloadeddata = () => {
-      if (!e.poster && !vids.has(e.asset) && media.has(e.asset))
-        try {
-          const c = document.createElement("canvas");
-          c.width = 300;
-          c.height = Math.round((n.videoHeight * 300) / n.videoWidth);
-          c.getContext("2d").drawImage(n, 0, 0, c.width, c.height);
-          vids.set(e.asset, c.toDataURL("image/jpeg", 0.68));
-          scheduleThumb();
-        } catch {}
-    };
   }
   if (e.type === "html") {
     n.title = titleOf(e);
@@ -3740,7 +3743,7 @@ function layout() {
   }
 }
 function bounds(items) {
-  const boxes = items.map(frameBox);
+  const boxes = items.map((e) => frameBox(e));
   const left = Math.min(...boxes.map((b) => b.x - b.w / 2)),
     right = Math.max(...boxes.map((b) => b.x + b.w / 2)),
     top = Math.min(...boxes.map((b) => b.y - b.h / 2)),
@@ -3780,6 +3783,33 @@ function drawHandles() {
   }
   root.append(box);
 }
+// Decode only visible thumbnails and share work across the rail, overview and
+// duplicate pages. Keep small stills, not video elements or full-size bitmaps.
+let thumbQueue = Promise.resolve();
+function videoThumbnail(asset) {
+  if (!vids.has(asset)) {
+    thumbQueue = thumbQueue
+      .then(async () => {
+        const frame = await firstVideoFrame(asset);
+        if (!frame) return "";
+        try {
+          const c = document.createElement("canvas");
+          const scale = Math.min(1, 512 / Math.max(frame.width, frame.height));
+          c.width = Math.max(1, Math.round(frame.width * scale));
+          c.height = Math.max(1, Math.round(frame.height * scale));
+          const ctx = c.getContext("2d");
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(frame, 0, 0, c.width, c.height);
+          return c.toDataURL("image/jpeg", 0.88);
+        } finally {
+          frame.close();
+        }
+      })
+      .catch(() => "");
+    vids.set(asset, thumbQueue);
+  }
+  return vids.get(asset);
+}
 function preview(box, p, doc = D) {
   const canvas = document.createElement("div");
   canvas.className = "mini";
@@ -3793,7 +3823,7 @@ function preview(box, p, doc = D) {
       e.type === "image"
         ? url(e.asset)
         : e.type === "video"
-          ? url(e.poster) || vids.get(e.asset)
+          ? url(e.poster)
           : "";
     const n = document.createElement(pic ? "img" : "div");
     styleNode(n, e, doc, true);
@@ -3802,6 +3832,16 @@ function preview(box, p, doc = D) {
       n.textContent =
         e.type === "html" ? "</> HTML" : e.type === "video" ? "▶ 视频" : "图片";
       n.classList.add("placeholder");
+      if (e.type === "video" && media.has(e.asset)) {
+        videoThumbnail(e.asset).then((src) => {
+          // A fast reorder, replacement or navigation may have rebuilt this box.
+          if (!src || !n.isConnected) return;
+          const img = new Image();
+          styleNode(img, e, doc, true);
+          img.src = src;
+          n.replaceWith(img);
+        });
+      }
     }
     canvas.append(n);
   }
@@ -4234,7 +4274,8 @@ function mediaForm(e) {
               playingFrame === e.id
                 ? btn("testVideo", "暂停", "pause")
                 : btn("testVideo", "预览", "play"),
-              btn("videoPoster", "设置封面"),
+              btn("videoPoster", e.poster ? "更换封面" : "设置封面"),
+              e.poster ? btn("firstFrame", "恢复首帧") : "",
             ),
         )
       : "")
@@ -5776,6 +5817,42 @@ act.interact = () => {
 act.reloadFrame = () => {
   const f = nodes.get(current().id);
   f.srcdoc = f.srcdoc;
+};
+// A fresh, paused decoder gives us the first frame of the file, even for a
+// slide that has never been opened. Do not seek or touch the live player.
+async function firstVideoFrame(asset, signal) {
+  const src = url(asset);
+  if (!src || signal?.aborted) return null;
+  const v = document.createElement("video");
+  v.muted = v.playsInline = true;
+  v.preload = "auto";
+  let timeout, cancel;
+  try {
+    await new Promise((resolve, reject) => {
+      cancel = reject;
+      timeout = setTimeout(reject, 8000);
+      signal?.addEventListener("abort", cancel, { once: true });
+      v.onerror = reject;
+      v.onloadeddata = resolve;
+      v.src = src;
+    });
+    if (!v.videoWidth || signal?.aborted) return null;
+    return await createImageBitmap(v);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener("abort", cancel);
+    v.onloadeddata = v.onerror = null;
+    v.removeAttribute("src");
+    v.load();
+  }
+}
+act.firstFrame = () => {
+  const e = current();
+  if (e?.type !== "video" || !e.poster) return;
+  delete e.poster;
+  commit();
 };
 // A single, unscaled editor control, outside the slide and its media nodes.
 // Seeking changes only the live preview, never the project or its undo history.
@@ -7496,6 +7573,329 @@ function showKeys(ev) {
 act.first = () => goShow(locate(0, 1));
 act.last = () => goShow(locate(D.pages.length - 1, -1));
 
+// Keep compressed JPEG blobs intact and count bytes (not JS characters) for
+// the cross-reference table. All pages share one drawing command.
+function pdfDocument(doc, canvas, images) {
+  const parts = [],
+    offsets = [0];
+  let size = 0;
+  const write = (...values) => {
+    const b = new Blob(values);
+    parts.push(b);
+    size += b.size;
+  };
+  const object = (...body) => {
+    offsets.push(size);
+    write(`${offsets.length - 1} 0 obj\n`, ...body, "\nendobj\n");
+  };
+  const w = doc.w * 0.75,
+    h = doc.h * 0.75;
+  const paint = `q ${w} 0 0 ${h} 0 0 cm /Slide Do Q\n`;
+  write("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  object("<< /Type /Catalog /Pages 2 0 R >>");
+  object(
+    `<< /Type /Pages /Count ${images.length} /Kids [${images.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] >>`,
+  );
+  object(`<< /Length ${paint.length} >>\nstream\n${paint}endstream`);
+  for (const image of images) {
+    object(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Slide ${offsets.length + 1} 0 R >> >> /Contents 3 0 R >>`,
+    );
+    object(
+      `<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.size} >>\nstream\n`,
+      image,
+      "\nendstream",
+    );
+  }
+  const start = size;
+  write(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
+  for (const offset of offsets.slice(1))
+    write(`${String(offset).padStart(10, "0")} 00000 n \n`);
+  write(
+    `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`,
+  );
+  return new Blob(parts, { type: "application/pdf" });
+}
+
+async function pdfImage(src) {
+  if (!src) throw Error("未找到素材");
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return image;
+}
+
+async function pdfFrame(e, signal) {
+  if (e.poster) {
+    const poster = await pdfImage(url(e.poster)).catch(() => null);
+    if (poster) return poster;
+  }
+  return firstVideoFrame(e.asset, signal);
+}
+
+// Use the source pixels directly instead of embedding large Base64 strings.
+// Match the crop, focus and object-fit used by styleNode.
+function pdfMedia(ctx, doc, e, image) {
+  const { x, y, w, h } = frameBox(e, doc);
+  const fit = e.fill || e.fit || "contain";
+  const iw = image.naturalWidth || image.width,
+    ih = image.naturalHeight || image.height;
+  const scale =
+    fit === "cover" ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih);
+  const stretch = fit === "stretch" || fit === "fill";
+  const dw = stretch ? w : iw * scale,
+    dh = stretch ? h : ih * scale;
+  ctx.save();
+  ctx.translate(x, y);
+  if (!e.fill && e.rot) ctx.rotate((e.rot * Math.PI) / 180);
+  ctx.translate(-w / 2, -h / 2);
+  ctx.globalAlpha = (e.alpha ?? 100) / 100;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, e.fill ? 0 : e.radius || 0);
+  ctx.clip();
+  if (e.crop) {
+    const [t, r, b, l] = e.crop;
+    ctx.beginPath();
+    ctx.rect(
+      (l * w) / 100,
+      (t * h) / 100,
+      (w * (100 - l - r)) / 100,
+      (h * (100 - t - b)) / 100,
+    );
+    ctx.clip();
+  }
+  const dx = ((w - dw) * (e.focusX ?? 50)) / 100,
+    dy = ((h - dh) * (e.focusY ?? 50)) / 100;
+  if (e.type === "video" && (dw < w || dh < h)) {
+    ctx.fillStyle = "#15161a";
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.rect(dx, dy, dw, dh);
+    ctx.fill("evenodd");
+  }
+  ctx.drawImage(image, dx, dy, dw, dh);
+  ctx.restore();
+}
+
+function pdfBadge(ctx, { w, h }) {
+  const k = Math.min(w, h) / 900;
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(w / k - 130, 24);
+  ctx.beginPath();
+  ctx.roundRect(0, 0, 106, 42, 21);
+  ctx.fillStyle = "rgba(16,20,29,.76)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.46)";
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.moveTo(21, 13);
+  ctx.lineTo(34, 21);
+  ctx.lineTo(21, 29);
+  ctx.closePath();
+  ctx.fill();
+  ctx.font = '600 22px "PingFang SC", "Microsoft YaHei UI", sans-serif';
+  ctx.textBaseline = "middle";
+  ctx.fillText("视频", 43, 22);
+  ctx.restore();
+}
+
+// Limit the SVG to slide styles. No toolbar, selection, or animation rules.
+function pdfStyles() {
+  const selectors = new Set([
+    ".item",
+    ".item.custom-text",
+    ".item.countdown-timer",
+    ".countdown-display",
+    ".countdown-display .colon",
+    ".countdown-timer > .countdown-display",
+    ".placeholder",
+  ]);
+  return Array.from($("#studio-style").sheet.cssRules)
+    .filter((rule) =>
+      rule.selectorText?.split(", ").some((s) => selectors.has(s)),
+    )
+    .map((rule) => rule.cssText)
+    .join("\n");
+}
+
+// Render consecutive graphic layers together with the editor's own CSS so
+// text wrapping, timers, gradients and shapes don't depend on the window zoom.
+async function pdfPage(ctx, doc, page, css, signal, unavailable) {
+  const { w, h } = doc,
+    { width, height } = ctx.canvas;
+  ctx.setTransform(width / w, 0, 0, height / h, 0, 0);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  const group = document.createElement("div");
+  group.style.cssText = `position:relative;width:${w}px;height:${h}px;overflow:hidden`;
+  const bg = background(page);
+  if (bg.includes("gradient")) group.style.background = bg;
+  else {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+  }
+  const flush = async () => {
+    if (!group.hasChildNodes() && !group.style.background) return;
+    const content = new XMLSerializer().serializeToString(group);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><style>${css}</style><foreignObject width="${w}" height="${h}">${content}</foreignObject></svg>`;
+    const layer = await pdfImage(
+      "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
+    );
+    ctx.drawImage(layer, 0, 0, w, h);
+    group.replaceChildren();
+    group.style.background = "";
+  };
+  let video = false;
+  for (const e of page.items) {
+    signal.throwIfAborted();
+    if (e.hidden || e.alpha === 0) continue;
+    const n = document.createElement("div");
+    styleNode(n, e, doc, true);
+    if (e.type === "video" || e.type === "image") {
+      if (e.type === "video") video = true;
+      const image =
+        e.type === "video"
+          ? await pdfFrame(e, signal)
+          : await pdfImage(url(e.asset)).catch(() => null);
+      if (image) {
+        try {
+          if (n.style.boxShadow !== "none") group.append(n);
+          await flush();
+          pdfMedia(ctx, doc, e, image);
+        } finally {
+          image.close?.();
+        }
+        continue;
+      }
+      if (e.type === "image")
+        throw Error(`图片「${titleOf(e)}」无法读取，请替换后重试。`);
+      unavailable();
+      n.textContent = "请在 HTML 放映版中观看视频";
+    }
+    // Never load or execute embedded HTML to render a static page.
+    if (e.type === "html") n.textContent = "交互网页";
+    if (e.type === "html" || e.type === "video") {
+      n.classList.add("placeholder");
+      n.style.display = "grid";
+      n.style.fontSize = Math.min(36, (e.fill ? w : e.w) / 16) + "px";
+    }
+    group.append(n);
+  }
+  await flush();
+  signal.throwIfAborted();
+  if (video) pdfBadge(ctx, doc);
+  return new Promise((resolve, reject) =>
+    ctx.canvas.toBlob(
+      (blob) =>
+        blob ? resolve(blob) : reject(Error("无法生成页面，请尝试标准画质。")),
+      "image/jpeg",
+      0.96,
+    ),
+  );
+}
+
+function pdfPages(doc, scope) {
+  if (scope === "one") return [idx];
+  return doc.pages.flatMap((p, i) => (scope === "shown" && p.skip ? [] : [i]));
+}
+
+async function exportPDF({ scope, quality }, form) {
+  const doc = clone(D),
+    pages = pdfPages(doc, scope);
+  const css = pdfStyles();
+  const job = new AbortController();
+  const stop = () => job.abort();
+  const modal = shell.modal,
+    progress = $("output", form),
+    hint = progress.textContent;
+  const canvas = document.createElement("canvas"),
+    images = [],
+    missing = new Set();
+  const k = +quality / Math.max(doc.w, doc.h);
+  canvas.width = Math.round(doc.w * k);
+  canvas.height = Math.round(doc.h * k);
+  const ctx = canvas.getContext("2d", { alpha: false });
+  ctx.imageSmoothingQuality = "high";
+  const check = () => {
+    if (!form.isConnected || !modal.open) stop();
+    job.signal.throwIfAborted();
+  };
+  modal.addEventListener("close", stop);
+  $(".warning", form)?.remove();
+  $$("select", form).forEach((el) => (el.disabled = true));
+  try {
+    for (const i of pages) {
+      check();
+      progress.textContent = `正在生成第 ${images.length + 1} / ${pages.length} 页…`;
+      try {
+        images.push(
+          await pdfPage(ctx, doc, doc.pages[i], css, job.signal, () =>
+            missing.add(i + 1),
+          ),
+        );
+      } catch (err) {
+        check();
+        const reason =
+          err.name === "SecurityError"
+            ? "当前浏览器不支持此页面的绘制，请用 Chrome 或 Edge 重试。"
+            : err.message;
+        throw Error(`第 ${i + 1} 页导出失败：${reason}`);
+      }
+    }
+    check();
+    const name =
+      doc.name.replace(/[\\/:*?"<>|]/g, "_") +
+      (scope === "one" ? ` - 第 ${pages[0] + 1} 页` : "") +
+      ".pdf";
+    downloadBlob(pdfDocument(doc, canvas, images), name);
+    if (missing.size)
+      toast(
+        `已导出 PDF。第 ${[...missing].join("、")} 页无法提取视频画面，已用提示替代。`,
+        8000,
+      );
+    else toast(`已导出 PDF · ${pages.length} 页`);
+  } finally {
+    modal.removeEventListener("close", stop);
+    canvas.width = canvas.height = 0;
+    progress.textContent = hint;
+    $$("select", form).forEach((el) => (el.disabled = false));
+  }
+}
+act.pdf = () => {
+  endEdit();
+  const total = D.pages.length,
+    shown = D.pages.filter((p) => !p.skip).length;
+  const ranges = { all: `全部页面（${total} 页）` };
+  if (shown && shown !== total) ranges.shown = `仅放映页（${shown} 页）`;
+  ranges.one = `当前页（第 ${idx + 1} 页）`;
+  dialog(
+    "导出 PDF",
+    `<label>导出范围<select name="scope">${opts(ranges, ranges.shown ? "shown" : "all")}</select></label>
+  <label>画质<select name="quality">${opts({ 1920: "标准 · 文件更小", 3200: "高清 · 适合打印" }, "3200")}</select></label>
+  <div class="pdf-info"><output role="status"></output><p></p></div>`,
+    "下载 PDF",
+    exportPDF,
+  );
+  const scope = $('#modal [name="scope"]'),
+    info = $(".pdf-info", shell.modal);
+  const describe = () => {
+    const pages = pdfPages(D, scope.value).map((i) => D.pages[i]);
+    const has = (type) => (p) =>
+      p.items.some((e) => e.type === type && !e.hidden && e.alpha !== 0);
+    const count = pages.filter(has("video")).length;
+    $("output", info).textContent =
+      `${pages.length} 页${count ? ` · ${count} 页含视频` : ""} · 保留原画布比例`;
+    $("p", info).textContent =
+      (count ? "视频默认显示第一帧，右上角标注「▶ 视频」。" : "") +
+      (pages.some(has("html")) ? "交互网页显示为占位提示。" : "") +
+      "PDF 为静态画面，播放音视频或使用计时器请导出 HTML。";
+  };
+  scope.onchange = describe;
+  describe();
+};
+
 function buildUI() {
   $("#brand").innerHTML =
     `<button id="project-menu" data-do="projectMenu" aria-label="项目菜单" title="项目菜单"><img src="${$('link[rel="icon"]').href}" alt="" draggable="false" width="32" height="32"><div><strong>PPT Studio</strong><span id="name"></span></div>${chev}</button>` +
@@ -7522,7 +7922,7 @@ function buildUI() {
       "exports",
       "导出",
       "export",
-      "导出 HTML",
+      "导出 HTML 或 PDF",
       "exportBtn",
       'id="save-btn"',
     ) +
@@ -7556,6 +7956,8 @@ act.exports = (el) =>
   pop(el, [
     ["saveAs", "可编辑项目 HTML", "file"],
     ["share", "纯放映 HTML", "play"],
+    ["pdf", "导出 PDF…", "pdf"],
+    "-",
     ["check", "放映前检查", "check"],
   ]);
 act.mediaMenu = (el) =>
@@ -7606,7 +8008,7 @@ act.fit = () => setZoom(1);
 act.help = () =>
   dialog(
     "快捷键与使用提示",
-    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑请导出 HTML。独立文件的编辑需要手动保存，放映版不显示编辑工具。插入外部网页时请仅使用可信的文件，依赖网络的内容不会自动离线化。</p>`,
+    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。插入外部网页时请仅使用可信的文件，依赖网络的内容不会自动离线化。</p>`,
   );
 function probe(blob, type) {
   return new Promise((resolve) => {

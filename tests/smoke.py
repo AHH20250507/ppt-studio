@@ -376,6 +376,55 @@ def test_media(browser, second, folder):
     q.close()
 
 
+def test_first_frame(browser):
+    p = open_app(browser)
+    button(p, "add")
+    upload(p, "video", video(p))
+    button(p, "fill")
+    field(p, "start", 0.8)
+    saved(p)
+    button(p, "prev", "#page-controls")
+    # Cold start on slide one: no live player has ever visited the second page.
+    p.reload()
+    expect(p.locator(".slide.active")).to_have_attribute("data-page-name", "第 1 页")
+    expect(p.locator("video")).to_have_count(0)
+    selector = '[data-page="1"] .preview img.fullscreen-video'
+    thumb = p.locator("#page-list " + selector)
+    expect(thumb).to_have_attribute("src", re.compile("^data:image/jpeg;"))
+    first = thumb.get_attribute("src")
+
+    def pixel(node):
+        return node.evaluate("""async n=>{
+          if(n.decode) await n.decode();
+          const g=document.createElement('canvas').getContext('2d');
+          g.drawImage(n,0,0,1,1);return Array.from(g.getImageData(0,0,1,1).data).slice(0,3);
+        }""")
+
+    color = pixel(thumb)
+    assert color[0] < 42 and 85 < color[1] < 115 and 125 < color[2] < 155, color
+    button(p, "overview")
+    expect(p.locator(".overview " + selector)).to_have_attribute("src", first)
+    button(p, "close", "#modal")
+    button(p, "next", "#page-controls")
+    v = p.locator(ACTIVE + "video")
+    v.click()
+    expect(p.locator("#seek-video")).to_be_enabled()
+    v.evaluate("v=>{v.currentTime=1.1}")
+    expect(v).to_have_js_property("seeking", False)
+    assert pixel(v)[0] > color[0] + 45
+    expect(thumb).to_have_attribute("src", first)
+    upload(p, "poster", image("poster.svg", "orange"))
+    expect(thumb).to_have_attribute("src", re.compile("^blob:"))
+    assert pixel(thumb)[0] > 245
+    button(p, "firstFrame")
+    expect(thumb).to_have_attribute("src", first)
+    button(p, "undo")
+    expect(thumb).to_have_attribute("src", re.compile("^blob:"))
+    button(p, "redo")
+    expect(thumb).to_have_attribute("src", first)
+    p.close()
+
+
 def test_video_preview(browser):
     p = open_app(browser)
     upload(p, "video", video(p, frames=39))
@@ -1424,6 +1473,122 @@ def test_conflicts(browser):
     context.close()
 
 
+def pdf_pictures(p, count, box="1200 675"):
+    with p.expect_download(timeout=20000) as event:
+        submit(p)
+    download = event.value
+    assert download.suggested_filename.endswith(".pdf")
+    data = download.path().read_bytes()
+    assert data.startswith(b"%PDF-1.4") and data.endswith(b"%%EOF\n")
+    assert data.count(f"/MediaBox [0 0 {box}]".encode()) == count
+    start = int(data.split(b"startxref\n")[-1].splitlines()[0])
+    table = data[start:].splitlines()
+    assert table[:2] == [b"xref", f"0 {4 + 2 * count}".encode()]
+    pictures = []
+    for i, row in enumerate(table[3 : 6 + 2 * count], 1):
+        pos = int(row[:10])
+        assert data.startswith(f"{i} 0 obj\n".encode(), pos)
+        header = data[pos : pos + 256].split(b"\nstream\n")[0]
+        if b"/DCTDecode" not in header:
+            continue
+        offset = pos + len(header) + len(b"\nstream\n")
+        length = int(re.search(rb"/Length (\d+)", header)[1])
+        assert data.startswith(b"\nendstream", offset + length)
+        pictures.append(base64.b64encode(data[offset : offset + length]).decode())
+    assert len(pictures) == count
+    # Inspect the actual images in the download without another PDF dependency.
+    return p.evaluate(
+        """async pages => Promise.all(pages.map(async data => {
+      const im = new Image(); im.src = 'data:image/jpeg;base64,'+data; await im.decode();
+      const c = document.createElement('canvas'); c.width=im.width; c.height=im.height;
+      const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+      const pixel=(x,y)=>Array.from(g.getImageData(x*im.width,y*im.height,1,1).data).slice(0,3);
+      const mid = g.getImageData(im.width*.38,im.height*.43,im.width*.24,im.height*.14).data;
+      let ink=0;for(let i=0;i<mid.length;i+=4) if(mid[i]<90 && mid[i+1]<90) ink++;
+      return {size:[im.width,im.height],middle:pixel(.5,.5),badge:pixel(.927,.05),
+        left:pixel(.25,.25),right:pixel(.75,.75),ink};
+    }))""",
+        pictures,
+    )
+
+
+def test_pdf(browser):
+    p = open_app(browser)
+    upload(p, "img", image("背景.svg", "skyblue"))
+    button(p, "fill")
+    text(p, "测试 <PDF> & A")
+    button(p, "add")
+    p.locator("#inspector [data-field=skip]").check()
+    p.locator("#inspector [data-field=bgType]").select_option("gradient")
+    button(p, "timer")
+    submit(p)
+    button(p, "add")
+    clip = video(p)
+    upload(p, "video", clip)
+    button(p, "fill")
+    button(p, "add")
+    upload(p, "video", clip)
+    upload(p, "poster", image("自选封面.svg", "orange"))
+    saved(p)
+    v = p.locator(ACTIVE + "video")
+    v.evaluate("v=>{ v.currentTime=.4 }")
+    expect(v).to_have_js_property("seeking", False)
+    before = v.evaluate("v=>[v.currentTime,v.paused,v.controls,v.poster]")
+    menu(p, "exports", "pdf")
+    scope = p.locator("#modal [name=scope]")
+    expect(scope).to_have_value("shown")
+    expect(p.locator("#modal output")).to_contain_text("3 页 · 2 页含视频")
+    scope.select_option("all")
+    pictures = pdf_pictures(p, 4)
+    first, timer, frame, poster = pictures
+    assert all(pic["size"] == [3200, 1800] for pic in pictures)
+    assert first["ink"] > 1000 and first["badge"][2] > 210
+    assert (
+        timer["ink"] > 10000
+        and timer["left"] != timer["right"]
+        and min(timer["badge"]) > 160
+    )
+    assert 85 < frame["middle"][1] < 115 and 125 < frame["middle"][2] < 155
+    assert max(frame["badge"]) < 82 and max(poster["badge"]) < 105
+    assert poster["middle"][0] > 240 and poster["middle"][2] < 20
+    assert v.evaluate("v=>[v.currentTime,v.paused,v.controls,v.poster]") == before
+    expect(p.locator("#video-preview")).to_be_visible()
+    saved(p)
+    button(p, "visibility", "#asset-list")
+    menu(p, "exports", "pdf")
+    expect(p.locator("#modal output")).to_contain_text("3 页 · 1 页含视频")
+    p.locator("#modal [name=quality]").select_option("1920")
+    pics = pdf_pictures(p, 3)
+    assert pics[-1]["size"] == [1920, 1080] and min(pics[-1]["badge"]) > 248
+    # A cancelled render must not initiate any download, even after closing.
+    downloads = []
+    p.on("download", lambda d: downloads.append(d))
+    menu(p, "exports", "pdf")
+    p.evaluate(
+        "() => {const m=document.querySelector('#modal'); m.querySelector('form').requestSubmit(); m.close()}"
+    )
+    button(p, "add")
+    p.locator("#inspector [data-field=ratio]").select_option("900:1600")
+    menu(p, "shape", "addShape")
+    menu(p, "exports", "pdf")
+    scope.select_option("one")
+    expect(p.locator("#modal output")).not_to_contain_text("含视频")
+    single = pdf_pictures(p, 1, "675 1200")[0]
+    assert single["size"] == [1800, 3200] and single["middle"] != single["left"]
+    assert len(downloads) == 1 and "第 5 页" in downloads[0].suggested_filename
+    # Even an unsupported video must be represented, not silently omitted.
+    button(p, "add")
+    p.locator("#inspector [data-field=ratio]").select_option("1200:900")
+    upload(p, "video", filedata("broken.mp4", "video/mp4", b"not a movie"))
+    button(p, "fill")
+    menu(p, "exports", "pdf")
+    scope.select_option("one")
+    fallback = pdf_pictures(p, 1, "900 675")[0]
+    expect(p.locator("#toast")).to_contain_text("第 6 页无法提取视频画面")
+    assert fallback["size"] == [3200, 2400] and fallback["ink"] > 1000
+    p.close()
+
+
 def test_large_file(browser):
     # Cross both the raw media and Base64 block boundaries with generated assets.
     p = open_app(browser)
@@ -1524,6 +1689,7 @@ if __name__ == "__main__":
             test_library,
             test_media,
             test_video_preview,
+            test_first_frame,
             test_pages,
             test_file,
             test_music,
@@ -1542,6 +1708,7 @@ if __name__ == "__main__":
             test_complete_media,
             test_conflicts,
             test_large_file,
+            test_pdf,
         ]:
             if os.getenv("ONLY") and test.__name__ not in os.getenv("ONLY").split(","):
                 continue

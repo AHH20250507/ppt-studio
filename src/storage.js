@@ -855,6 +855,13 @@ async function importFile(file) {
     mediaJobs--;
   }
 }
+function downloadBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 45000);
+}
 async function exportHTML(mode = "edit", reuse = false) {
   endEdit();
   const doc = clone(D),
@@ -928,13 +935,7 @@ async function exportHTML(mode = "edit", reuse = false) {
     }
     await write((split ? "" : "}}") + blankHTML.slice(pos));
     if (out) await out.close();
-    else {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob(download, { type: "text/html" }));
-      a.download = name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 45000);
-    }
+    else downloadBlob(new Blob(download, { type: "text/html" }), name);
     if (mode === "edit" && doc.id === D.id) {
       fileHandle = handle;
       if (start === generation) fileDirty = false;

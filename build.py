@@ -24,6 +24,7 @@ js = "\n".join(
         "music",
         "playlist",
         "show",
+        "pdf",
         "app",
     ]
 )
