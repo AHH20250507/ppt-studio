@@ -65,6 +65,47 @@ function visibility(e) {
     nodes.get(e.id)?.style.display !== "none"
   );
 }
+// A real button next to the digits, independent of the timer's scale and
+// rotation. Clamp its center to the slide even for an oversized timer.
+function placeTimerReset(n, e) {
+  let button = $(".timer-reset", n);
+  if (!button) {
+    button = document.createElement("button");
+    button.type = "button";
+    button.className = "timer-reset";
+    button.title = "复位计时器 (R)";
+    button.setAttribute("aria-label", "复位计时器");
+    button.innerHTML = icon("rotate", 18);
+    button.onclick = (ev) => {
+      ev.stopPropagation();
+      if (ev.detail) button.blur();
+      toggleClock(true);
+    };
+    n.append(button);
+  }
+  const sx = parseFloat(shell.surface.style.width) / D.w;
+  const sy = parseFloat(shell.surface.style.height) / D.h;
+  if (!sx || !sy) return;
+  const angle = ((e.rot || 0) * Math.PI) / 180;
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  const side = e.w / 2 + 14 / Math.max(sx, sy);
+  const mx = 22 / sx,
+    my = 22 / sy;
+  const fits = (x, y) => x >= mx && x <= D.w - mx && y >= my && y <= D.h - my;
+  const sign =
+    !fits(e.x + c * side, e.y + s * side) &&
+    fits(e.x - c * side, e.y - s * side)
+      ? -1
+      : 1;
+  const dx = clamp(e.x + sign * c * side, mx, D.w - mx) - e.x;
+  const dy = clamp(e.y + sign * s * side, my, D.h - my) - e.y;
+  Object.assign(button.style, {
+    left: e.w / 2 + dx * c + dy * s + "px",
+    top: e.h / 2 + dy * c - dx * s + "px",
+    transform: `translate(-50%, -50%) rotate(${-angle}rad) scale(${1 / sx}, ${1 / sy})`,
+  });
+}
 function timerHere() {
   return pg().items.find((e) => e.type === "timer" && visibility(e));
 }
@@ -114,7 +155,7 @@ function paintClock(e) {
       clock.value = e.seconds * 1000;
       n.dataset.timerState = "done";
       if (syncMusic(mainTrack())) {
-        stopSound(pg().id, true);
+        resetPlaylist(mainTrack(), true);
         playbar();
       }
       if (auto) planAuto(650);
@@ -132,7 +173,7 @@ function toggleClock(reset = false) {
   clearTimeout(tickId);
   if (reset) {
     newClock(e);
-    if (syncMusic(t)) stopSound(t.page);
+    if (syncMusic(t)) resetPlaylist(t);
     playbar();
     return;
   }
@@ -146,7 +187,7 @@ function toggleClock(reset = false) {
   } else {
     clock.start = performance.now();
     clock.state = "running";
-    if (syncMusic(t)) playSound(t);
+    if (syncMusic(t) && !finishedMusic.has(t.page)) playSound(t);
   }
   paintClock(e);
 }
@@ -279,9 +320,9 @@ function goShow(k, remember = true) {
   playbar();
   planAuto();
 }
-function advance(automatic = false) {
+function advance(automatic = false, down = false) {
   if (!present) return navigate(idx + 1);
-  if (!automatic && advanceMusic()) return;
+  if (!automatic && advanceMusic(down)) return;
   if (step < steps.length - 1) {
     reveal(1);
     playbar();
@@ -309,7 +350,7 @@ function backStep() {
     if (!timerHere() && clock) {
       clearTimeout(tickId);
       clock = null;
-      if (syncMusic(mainTrack())) stopSound(pg().id);
+      if (syncMusic(mainTrack())) resetPlaylist(mainTrack());
     }
     playbar();
     return;
@@ -338,7 +379,7 @@ function perform(e) {
         if (visible) {
           clearTimeout(tickId);
           clock = null;
-          if (syncMusic(mainTrack())) stopSound(pg().id);
+          if (syncMusic(mainTrack())) resetPlaylist(mainTrack());
         } else newClock(item);
         playbar();
       }
@@ -596,24 +637,9 @@ function showKeys(ev) {
     return false;
   if (
     (k === "enter" || k === " ") &&
-    ev.target.closest("#show-toggle, #playbar")
+    ev.target.closest("#show-toggle, #playbar, .timer-reset")
   )
     return false;
-  if (k === "arrowdown" && !ev.repeat) {
-    const t = mainTrack(),
-      audio = sounds.get(pg().id)?.el;
-    if (
-      t?.stopOnDown &&
-      t.scope === "page" &&
-      musicMode(t) === "auto" &&
-      audio &&
-      !audio.ended
-    ) {
-      finishMusic(t);
-      if (auto) act.autoPlay();
-      return true;
-    }
-  }
   if (/^\d$/.test(k)) {
     jumpCode = (jumpCode + k).slice(-5);
     $("#jump").textContent = "跳至 " + jumpCode + " 页";
@@ -658,7 +684,9 @@ function showKeys(ev) {
   }[k];
   if (name) {
     if (!ev.repeat) {
-      execute(name);
+      if (name === "next")
+        advance(false, k === "arrowdown" || k === "pagedown");
+      else execute(name);
       planAuto();
     }
     return true;

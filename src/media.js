@@ -10,7 +10,7 @@ const accept = {
 $("#inputs").innerHTML = Object.entries(accept)
   .map(
     ([k, v]) =>
-      `<input hidden id="${k === "project" ? "project-import" : k + "-upload"}-input" type="file" accept="${v}" data-type="${k}" ${k === "img" || k === "batch" ? "multiple" : ""}>`,
+      `<input hidden id="${k === "project" ? "project-import" : k + "-upload"}-input" type="file" accept="${v}" data-type="${k}" ${["img", "batch", "audio"].includes(k) ? "multiple" : ""}>`,
   )
   .join("");
 let intended = null;
@@ -132,12 +132,22 @@ async function insertFiles(files, options = {}) {
         sel = [];
       } else if (a.length) sel = a.map((e) => e.id);
       commit();
+      if (
+        mainTrack()?.more?.length &&
+        files.every((f) => kindOf(f) === "audio")
+      ) {
+        toast(
+          `本页共 ${mainTrack().more.length + 1} 首音乐，可在「音乐设置」中调整顺序和 ↓ 键动作`,
+        );
+      }
       if (options.split)
         $(".page-thumb.active")?.scrollIntoView({ block: "nearest" });
     }
   }
 }
 function batchDialog(files) {
+  if (files.every((f) => kindOf(f) === "audio"))
+    return insertFiles(files).catch(report);
   const ordered = [...files].sort((a, b) =>
     a.name.localeCompare(b.name, "zh-CN", { numeric: true }),
   );
@@ -363,7 +373,7 @@ function timerDialog(e) {
   const s = d.seconds || 300;
   dialog(
     e ? "编辑计时器" : "添加计时器",
-    `<div class="seg"><label><input type="radio" name="mode" value="down" ${!d.up ? "checked" : ""}>倒计时</label><label><input type="radio" name="mode" value="up" ${d.up ? "checked" : ""}>正计时</label></div><div id="timer-preview" class="countdown-display"></div><div id="time-options"><div class="time-inputs">${["时", "分", "秒"].map((x, i) => `<label><input type="number" required min="0" max="${i === 0 ? 999 : 59}" name="t${i}" value="${[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60][i]}">${x}</label>`).join("")}</div><div class="buttons">${[1, 3, 5, 10].map((n) => btn("quickTime", n + " 分钟", "", "设置时长", "", `data-min="${n}"`)).join("")}</div><label class="switch">最后 10 秒提醒<input type="checkbox" name="warn" ${d.warn ? "checked" : ""}></label></div><div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div><label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label><small>放映中点击数字暂停或继续，按 R 重置。</small><p id="timer-error"></p>`,
+    `<div class="seg"><label><input type="radio" name="mode" value="down" ${!d.up ? "checked" : ""}>倒计时</label><label><input type="radio" name="mode" value="up" ${d.up ? "checked" : ""}>正计时</label></div><div id="timer-preview" class="countdown-display"></div><div id="time-options"><div class="time-inputs">${["时", "分", "秒"].map((x, i) => `<label><input type="number" required min="0" max="${i === 0 ? 999 : 59}" name="t${i}" value="${[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60][i]}">${x}</label>`).join("")}</div><div class="buttons">${[1, 3, 5, 10].map((n) => btn("quickTime", n + " 分钟", "", "设置时长", "", `data-min="${n}"`)).join("")}</div><label class="switch">最后 10 秒提醒<input type="checkbox" name="warn" ${d.warn ? "checked" : ""}></label></div><div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div><label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label><small>放映时点击数字开始或暂停。移到数字上，点旁边的复位按钮，或按 R 重置。</small><p id="timer-error"></p>`,
     e ? "更新计时器" : "插入",
     (data) => {
       const n = +data.t0 * 3600 + +data.t1 * 60 + +data.t2,

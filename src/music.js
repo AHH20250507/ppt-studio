@@ -1,8 +1,20 @@
+// Keep the first song on the original track so older single-song projects
+// and music actions (which target the page) need no migration.
+function songsOf(t) {
+  return [t, ...(t.more || [])];
+}
+function trackLabel(t) {
+  return (
+    (t.more?.length ? `${t.more.length + 1} 首 · ` : "") +
+    (t.label || "本页音乐")
+  );
+}
 function setAudio(asset, label) {
   stopMedia();
   const old = mainTrack();
-  if (old) Object.assign(old, { asset, label });
-  else
+  if (old) {
+    (old.more ??= []).push({ asset, label, offset: 0 });
+  } else
     D.tracks.push({
       asset,
       label,
@@ -31,176 +43,18 @@ function musicMode(t, p = pg()) {
   if (Object.hasOwn(musicModes, t.mode)) return t.mode;
   return (t.sync ?? hasTimer(p)) ? "timer" : "auto";
 }
-function musicDialog(t) {
-  const fields = [
-    ["音量 %", "volume", 100],
-    ["起播 / 秒", "offset", 86400],
-    ["淡入淡出 / 秒", "fade", 15],
-  ];
-  const switches = [
-    ["stopOnDown", "按 ↓ 停止音乐，停在本页"],
-    ["duck", "视频有声时降低音乐音量"],
-    ["duckMusic", "本页音乐响起时降低背景音量"],
-  ];
-  return `<div class="music-preview">
-    <div class="line">${icon("note")}<span title="${esc(t.label)}">${esc(t.label)}</span>${btn("replaceAudio", "替换")}${ib("deleteAudio", "delete", "移除音乐")}</div>
-    <div class="line"><button type="button" id="audition" class="square" aria-label="试听">${icon("play")}</button><input type="range" aria-label="试听进度" id="seek-audio" min="0" max="0" step="0.1" value="0"><small id="music-time"></small></div>
-  </div>
-  <label>播放范围<select name="scope">${opts({ page: "仅当前页", range: "从当前页持续到…", global: "全局背景音乐" }, t.scope)}</select></label>
-  <label>结束页<select name="to">${opts(Object.fromEntries(D.pages.slice(idx).map((p, i) => [p.id, pageTitle(p, i + idx)])), t.to || D.pages.at(-1).id)}</select></label>
-  <div class="music-mode"><label>播放方式<select name="mode" aria-describedby="music-hint">${opts(musicModes, musicMode(t))}</select></label><small id="music-hint" aria-live="polite"></small></div>
-  <label>播完后<select name="ending">${opts({ loop: "循环播放", stay: "停在本页", next: "自动翻页" }, t.loop ? "loop" : t.nextOnEnd ? "next" : "stay")}</select></label>
-  <div class="music-levels">${fields.map(([l, k, max]) => `<label>${l}<input name="${k}" type="number" min="0" max="${max}" step="0.1" required value="${+t[k] || 0}"></label>`).join("")}</div>
-  ${switches.map(([k, l]) => `<label class="switch">${l}<input type="checkbox" name="${k}" ${(t[k] ?? (k === "duckMusic" && t.scope === "page")) ? "checked" : ""}></label>`).join("")}`;
-}
-act.music = () => {
-  const t = mainTrack();
-  if (!t) return act.audio();
-  const mode = musicMode(t);
-  dialog("音乐设置", musicDialog(t), "保存", (d) => {
-    const local = d.scope === "page";
-    Object.assign(t, {
-      scope: d.scope,
-      to: d.scope === "range" ? d.to : undefined,
-      mode: d.mode,
-      stopOnDown: local && d.mode === "auto" && !!d.stopOnDown,
-      sync: d.mode === "timer",
-      nextOnEnd: d.ending === "next",
-      loop: d.ending === "loop",
-      duck: !!d.duck,
-      duckMusic: !!d.duckMusic,
-      volume: +d.volume,
-      fade: +d.fade,
-      offset: +d.offset,
-    });
-    commit();
-  });
-  const fields = $("form", shell.modal).elements;
-  const { scope, to, stopOnDown, duckMusic, ending } = fields;
-  let localMode = t.scope === "page" ? mode : "auto";
-  let sharedMode = t.scope !== "page" ? mode : "auto";
-  function updateOptions() {
-    const local = scope.value === "page";
-    const trigger = fields.mode.value;
-    to.closest("label").hidden = scope.value !== "range";
-    stopOnDown.closest("label").hidden = !local || trigger !== "auto";
-    duckMusic.closest("label").hidden = local;
-    const allowNext = local && ["auto", "click"].includes(trigger);
-    if (!allowNext && ending.value === "next") ending.value = "stay";
-    const nextOption = ending.querySelector("[value=next]");
-    nextOption.hidden = nextOption.disabled = !allowNext;
-    ending.querySelector("[value=stay]").textContent = local
-      ? "停在本页"
-      : "停止播放";
-    const hints = {
-      auto: !local
-        ? scope.value === "global"
-          ? "从任意页开始放映都会播放，翻页不中断。"
-          : "进入指定范围即播放，离开范围停止。"
-        : stopOnDown.checked
-          ? "进入本页即播放。第一次按 ↓ 停止音乐，再按 ↓ 继续演示。"
-          : "进入本页即播放，离开本页时停止。",
-      steps: "点一下播放，再点停止并留在本页，第三次翻页。已播完时直接翻页。",
-      click: "第一次点击播放音乐，之后的点击照常推进动画、计时或翻页。",
-      timer: hasTimer(pg())
-        ? "随计时开始、暂停和继续，计时结束或重置时停止。"
-        : "本页还没有计时器，添加前将按进页自动播放。",
-      manual: "通过放映时右下角的「···」或设置了音乐动作的对象控制。",
-    };
-    $("#music-hint").textContent = hints[trigger];
-  }
-  function setScope() {
-    const local = scope.value === "page";
-    fields.mode.innerHTML = opts(
-      local ? musicModes : { auto: "自动播放", manual: musicModes.manual },
-      local ? localMode : sharedMode,
-    );
-    updateOptions();
-  }
-  fields.mode.onchange = () => {
-    if (scope.value === "page") localMode = fields.mode.value;
-    else sharedMode = fields.mode.value;
-    updateOptions();
-  };
-  scope.onchange = setScope;
-  stopOnDown.onchange = updateOptions;
-  setScope();
-  setupAudition(t, fields);
-};
-function setupAudition(t, { offset, volume }) {
-  // The preview is isolated from the live soundtrack and ignores slide actions.
-  const audio = document.createElement("audio"),
-    seek = $("#seek-audio"),
-    time = $("#music-time"),
-    play = $("#audition");
-  const update = () => {
-    seek.value = audio.currentTime;
-    time.textContent =
-      clockText(audio.currentTime) + " / " + clockText(audio.duration || 0);
-  };
-  const setOffset = () => {
-    offset.setCustomValidity(
-      +offset.value >= audio.duration ? "起播时间必须小于音乐时长" : "",
-    );
-    if (offset.validity.valid) audio.currentTime = +offset.value;
-    update();
-  };
-  audio.preload = "metadata";
-  audio.onloadedmetadata = () => {
-    seek.max = audio.duration;
-    setOffset();
-  };
-  audio.ontimeupdate = update;
-  audio.onplay = audio.onpause = () => {
-    play.innerHTML = icon(audio.paused ? "play" : "pause");
-    play.setAttribute("aria-label", audio.paused ? "试听" : "暂停试听");
-  };
-  volume.oninput = () => (audio.volume = clamp(+volume.value / 100, 0, 1));
-  volume.oninput();
-  offset.oninput = setOffset;
-  seek.oninput = () => {
-    audio.currentTime = +seek.value;
-    update();
-  };
-  play.onclick = () => {
-    if (!audio.paused) return audio.pause();
-    if (!offset.reportValidity()) return;
-    if (audio.ended) setOffset();
-    audio.play().catch((err) => {
-      if (err.name !== "AbortError") time.textContent = "请检查格式";
-    });
-  };
-  audio.onerror = () => {
-    time.textContent = "无法读取音乐";
-    play.disabled = true;
-  };
-  audio.src = url(t.asset) || "";
-  shell.modal.addEventListener(
-    "close",
-    () => {
-      audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
-    },
-    { once: true },
-  );
-}
-act.replaceAudio = () => {
-  shell.modal.close();
-  act.audio();
-};
-act.deleteAudio = () => {
-  stopMedia();
-  D.tracks = D.tracks.filter((t) => t.page !== pg().id);
-  shell.modal.close();
-  commit();
-};
 
+// A song's action follows it when reordered. Unset actions inherit the
+// page's click-to-stop policy and the last song defaults to a safe stop.
+function stopAfter(song, mode, last) {
+  return song.stopAfter ?? (mode === "steps" || !!song.stopOnDown || last);
+}
 // Only the live show owns these objects. A stopped or completed track is not
 // the same as one that is still waiting for its first click.
 const sounds = new Map(),
   fading = new Set(),
   finishedMusic = new Set(),
+  songPositions = new Map(),
   showVolumes = new Map();
 const trackVolume = (t) =>
   clamp(showVolumes.get(t.page) ?? t.volume ?? 100, 0, 100);
@@ -271,7 +125,25 @@ function stopMusic() {
   for (const o of [...sounds.values(), ...fading]) silenceSound(o);
   sounds.clear();
   finishedMusic.clear();
+  songPositions.clear();
   showVolumes.clear();
+}
+function resetPlaylist(t, gradual = false) {
+  stopSound(t.page, gradual);
+  if (!gradual)
+    for (const old of fading) if (old.track.page === t.page) silenceSound(old);
+  songPositions.delete(t.page);
+  finishedMusic.delete(t.page);
+}
+function songIndex(t) {
+  return songPositions.get(t.page) ?? 0;
+}
+function switchSong(t, i) {
+  if (i < 0 || i > (t.more?.length || 0)) return;
+  // Switching is a hard cut even when slide transitions have a fade.
+  stopSound(t.page);
+  songPositions.set(t.page, i);
+  playSound(t);
 }
 function finishMusic(t) {
   finishedMusic.add(t.page);
@@ -294,29 +166,34 @@ function playSound(t) {
     finishMusic(t);
     toast("音乐未能播放，请在右下角「···」中重试");
   };
-  if (!media.has(t.asset)) return fail();
+  const i = songIndex(t),
+    song = songsOf(t)[i];
+  if (!media.has(song.asset)) return fail();
   finishedMusic.delete(t.page);
   let o = sounds.get(t.page);
   if (!o) {
     for (const old of fading) if (old.track.page === t.page) silenceSound(old);
-    const el = new Audio(url(t.asset));
+    const el = new Audio(url(song.asset));
     o = { el, track: t };
     sounds.set(t.page, o);
     el.muted = silenced;
     el.volume = t.fade ? 0 : volume(o);
-    el.loop = !!t.loop && !t.offset;
-    if (t.offset > 0) {
-      el.currentTime = t.offset;
+    const sequence = t.more?.length && (t.sequence || t.nextOnEnd);
+    el.loop = !!t.loop && !sequence && !song.offset;
+    if (song.offset > 0) {
+      el.currentTime = song.offset;
       // Replacing a song with a shorter file can invalidate the saved offset.
       el.onloadedmetadata = () => {
-        if (t.offset >= el.duration) el.currentTime = 0;
+        if (song.offset >= el.duration) el.currentTime = 0;
       };
     }
     el.onplay = el.onpause = duck;
     el.onended = () => {
       if (!present || sounds.get(t.page) !== o) return;
+      if (sequence && (i < t.more.length || t.loop))
+        return switchSong(t, i < t.more.length ? i + 1 : 0);
       if (t.loop && el.duration > 0) {
-        el.currentTime = t.offset < el.duration ? t.offset : 0;
+        el.currentTime = song.offset < el.duration ? song.offset : 0;
         return playSound(t);
       }
       finishMusic(t);
@@ -345,6 +222,8 @@ function enterAudio(newPage = true) {
   );
   for (const k of sounds.keys()) if (!keep.has(k)) stopSound(k, true);
   for (const k of finishedMusic) if (!keep.has(k)) finishedMusic.delete(k);
+  for (const k of songPositions.keys())
+    if (!keep.has(k)) songPositions.delete(k);
   for (const t of list) {
     if (
       sounds.has(t.page) ||
@@ -357,19 +236,36 @@ function enterAudio(newPage = true) {
   }
   duck();
 }
-function advanceMusic() {
+// Only a local list can consume ↓. Background music must never capture
+// navigation on another slide. Ordinary clicks follow the list in steps mode.
+function advanceMusic(down = false) {
   const t = mainTrack();
-  if (!clickMusic(t)) return false;
-  const started = sounds.has(t.page);
+  if (!t || t.scope !== "page") return false;
+  const mode = musicMode(t),
+    started = sounds.has(t.page);
   if (!started && !finishedMusic.has(t.page)) {
+    if (!clickMusic(t)) return false;
     playSound(t);
     return true;
   }
-  if (musicMode(t) !== "steps") return false;
-  if (started) {
+  const multi = !!t.more?.length;
+  if (
+    mode !== "steps" &&
+    !(down && (multi || (t.stopOnDown && mode === "auto" && started)))
+  )
+    return false;
+  if (syncMusic(t) && clock?.state !== "running") return false;
+  const i = songIndex(t),
+    last = !multi || i === t.more.length;
+  if (started && (!multi || stopAfter(songsOf(t)[i], mode, last))) {
     finishMusic(t);
     if (auto) act.autoPlay();
-  } else nextPage();
+  } else if (!last) {
+    switchSong(t, i + 1);
+  } else {
+    if (started) finishMusic(t);
+    nextPage();
+  }
   return true;
 }
 function showMusicControls() {
@@ -381,15 +277,25 @@ function showMusicControls() {
       const scope =
         { global: "全局", range: "跨页", page: "本页" }[t.scope] || "音乐";
       const level = Math.round(trackVolume(t));
-      return `<div class="show-music">
-        <span title="${esc(t.label)}">${scope} · ${esc(t.label)}</span>
+      const i = songIndex(t),
+        songs = songsOf(t),
+        multi = songs.length > 1;
+      const title = `${scope}${multi ? ` ${i + 1}/${songs.length}` : ""} · ${songs[i].label}`;
+      return `<div class="show-music${multi ? " has-list" : ""}">
+        <span title="${esc(title)}">${esc(title)}</span>
+        ${multi ? ib("prevSong", "skipBack", "上一首", attr + (i ? "" : " disabled")) : ""}
         ${ib("toggleMusic", playing ? "pause" : "play", playing ? "暂停音乐" : a ? "继续音乐" : "播放音乐", attr)}
+        ${multi ? ib("nextSong", "skipNext", "下一首", attr + (i < songs.length - 1 ? "" : " disabled")) : ""}
         ${ib("stopMusic", "stop", "停止音乐", attr + (a ? "" : " disabled"))}
         <label><input type="range" ${attr} min="0" max="100" value="${level}" aria-label="${scope}音乐音量" title="仅调整本次放映的音量"><output>${level}%</output></label>
       </div>`;
     })
     .join("");
 }
+act.prevSong = act.nextSong = (el) => {
+  const t = musicHere().find((t) => t.page === el.dataset.track);
+  if (t) switchSong(t, songIndex(t) + (el.dataset.do === "prevSong" ? -1 : 1));
+};
 act.toggleMusic = (el) => {
   const t = musicHere().find((t) => t.page === el.dataset.track);
   if (t) toggleMusic(t);

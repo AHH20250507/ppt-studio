@@ -592,6 +592,38 @@ aside {
   cursor: pointer;
   overflow: visible;
 }
+.timer-reset {
+  position: absolute;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  padding: 0;
+  color: white;
+  background: #272b35a8;
+  box-shadow: 0 0 0 1px #ffffff55;
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.16s,
+    background 0.16s;
+}
+.countdown-timer:hover .timer-reset,
+.timer-reset:focus-visible {
+  opacity: 0.85;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .timer-reset {
+    opacity: 0.68;
+    pointer-events: auto;
+  }
+}
+.countdown-timer .timer-reset:is(:hover, :focus-visible) {
+  opacity: 1;
+  background: var(--blue);
+}
 .countdown-display {
   font-variant-numeric: tabular-nums;
 }
@@ -1301,6 +1333,14 @@ dialog.wide {
   padding: 0 1px 3px 8px;
   border-bottom: 1px solid #11182714;
 }
+.show-music.has-list {
+  grid-template-columns: repeat(4, 1fr);
+  padding: 5px 5px 3px;
+}
+.show-music.has-list span {
+  grid-column: 1 / -1;
+  text-align: center;
+}
 .show-music label {
   grid-column: 1 / -1;
   padding: 0 7px 5px 0;
@@ -1322,12 +1362,100 @@ dialog.wide {
   font-size: 12px;
   color: #474c56;
 }
+dialog:has(.music-editor) {
+  width: 778px;
+}
+.music-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.music-editor h3 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 31px;
+  margin: 0;
+}
+.music-queue,
+.music-options {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 13px;
+}
+.music-options {
+  border-left: 1px solid var(--line);
+  padding-left: 24px;
+}
+#song-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+.music-editor [data-do="addSongs"] {
+  color: #0069d6;
+  font-size: 12px;
+}
+#songs {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  height: clamp(112px, 20dvh, 178px);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 4px;
+}
+.song-row {
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+  padding-right: 5px;
+}
+.song-row.current {
+  background: var(--selection);
+  color: #005fc8;
+}
+.song-row:not(.current):hover {
+  background: #f6f7f9;
+}
+#songs [data-do="selectSong"] {
+  flex: 1;
+  background: transparent;
+  min-height: 38px;
+  gap: 10px;
+  padding: 0 9px;
+}
+.song-row span {
+  flex: 1;
+  text-align: left;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.song-row small {
+  font-variant-numeric: tabular-nums;
+  color: #737985;
+  font-size: 11px;
+}
+.song-row.current small {
+  color: #126aca;
+}
+.song-row .square {
+  color: #666e78;
+  min-width: 26px;
+}
+.song-row .square:hover:not(:disabled) {
+  background: #ffffffbf;
+  color: #0068da;
+}
+.music-editor .music-preview {
+  margin-top: auto;
+}
 .music-preview {
   background: #f3f5f8;
   padding: 8px 12px 9px;
   border-radius: 14px;
 }
-.music-preview .line {
+.music-editor .music-preview .line {
   flex-wrap: nowrap;
   gap: 8px;
 }
@@ -1370,7 +1498,7 @@ dialog.wide {
 }
 .music-levels {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
@@ -1383,6 +1511,17 @@ dialog.wide {
 }
 .content .music-levels label > input {
   max-width: 100%;
+}
+@media (max-width: 700px) {
+  .music-editor {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .music-options {
+    border-left: none;
+    border-top: 1px solid var(--line);
+    padding: 12px 0 0;
+  }
 }
 @media (max-width: 450px) {
   .music-mode label {

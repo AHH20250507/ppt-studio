@@ -186,6 +186,10 @@ function styleNode(n, e, doc = D, mini = false) {
     span.className = "countdown-display";
     span.style.fontSize = "";
     setDigits(span, clockText(e.up ? 0 : e.seconds));
+    if (!mini) {
+      if (present) placeTimerReset(n, e);
+      else $(".timer-reset", n)?.remove();
+    }
     Object.assign(s, {
       fontSize: e.size + "px",
       color: e.color,
@@ -401,7 +405,11 @@ function layout() {
     $("#zoom-label").textContent =
       zoom === 1 ? "适应窗口" : Math.round(100 * zoom) + "%";
   drawHandles();
-  if (present) resizeInk();
+  if (present) {
+    resizeInk();
+    for (const n of nodes.values())
+      if (n.model.type === "timer") placeTimerReset(n, n.model);
+  }
 }
 function bounds(items) {
   const boxes = items.map(frameBox);
@@ -495,7 +503,7 @@ function mediaBadges(p, track) {
   const music = track
     ? badge(
         "note",
-        `${track.scope === "global" ? "全局音乐" : track.scope === "range" ? "跨页音乐" : "本页音乐"}：${track.label || "音乐"}（${musicModes[musicMode(track, p)]}${track.stopOnDown ? "，按 ↓ 停止" : ""}）`,
+        `${track.scope === "global" ? "全局音乐" : track.scope === "range" ? "跨页音乐" : "本页音乐"}：${trackLabel(track)}（${musicModes[musicMode(track, p)]}${track.stopOnDown ? "，按 ↓ 停止" : ""}）`,
       )
     : "";
   const videos = p.items.filter((e) => e.type === "video").length;
@@ -570,7 +578,7 @@ function layers() {
   if (mainTrack())
     list.innerHTML += btn(
       "music",
-      mainTrack().label || "本页音乐",
+      trackLabel(mainTrack()),
       "note",
       "音乐设置",
       "trackBtn",

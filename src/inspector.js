@@ -269,7 +269,7 @@ function actionForm(e) {
     kind === "jump"
       ? D.pages.map((p, i) => [p.id, `${i + 1} · ${pageTitle(p, i)}`])
       : kind === "music"
-        ? D.tracks.map((t) => [t.page, t.label])
+        ? D.tracks.map((t) => [t.page, trackLabel(t)])
         : pg()
             .items.filter(
               (x) =>

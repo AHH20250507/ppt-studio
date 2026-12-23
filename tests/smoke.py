@@ -226,6 +226,11 @@ def test_timers(browser):
     expect(n).to_have_text("00:01")
     n.click()
     expect(n).to_have_text("00:02")
+    n.hover()
+    n.locator(".timer-reset").click()
+    expect(n).to_have_text("00:00")
+    expect(n).to_have_attribute("data-timer-state", "ready")
+    n.click()
     p.keyboard.press("r")
     expect(n).to_have_text("00:00")
     p.keyboard.press("Escape")
@@ -240,6 +245,10 @@ def test_timers(browser):
     expect(n).to_have_class(re.compile("warn"))
     expect(n).to_have_attribute("data-timer-state", "done")
     expect(n).to_have_text("00:00")
+    n.hover()
+    n.locator(".timer-reset").click()
+    expect(n).to_have_text("00:02")
+    expect(n).to_have_attribute("data-timer-state", "ready")
     p.keyboard.press("1")
     p.keyboard.press("Enter")
     expect(n).to_have_text("00:00")
@@ -290,7 +299,7 @@ def check_media(p):
     expect(p.frame_locator(ACTIVE + "iframe").locator("#text")).to_have_text(
         "HTML 测试"
     )
-    expect(p.locator(".trackBtn")).to_contain_text("2s.wav")
+    expect(p.locator(".trackBtn")).to_contain_text("2 首 · 1s.wav")
     expect(p.locator("#page-list .media-badge.note")).to_have_count(1)
     expect(p.locator("#page-list .media-badge.video")).to_have_count(1)
     expect(p.locator("#page-list .preview .media-badge")).to_have_count(0)
@@ -646,6 +655,233 @@ def test_music_range(browser):
     p.close()
 
 
+def test_playlist(browser):
+    p = open_app(browser)
+    upload(p, "audio", [audio(12), audio(13)])
+    saved(p)
+    upload(p, "audio", audio(14))
+    saved(p)
+    expect(p.locator(".page-thumb")).to_have_count(1)
+    text(p, "开场")
+    button(p, "add")
+    text(p, "结束")
+    button(p, "prev", "#page-controls")
+    button(p, "music", "#inspector")
+    rows = p.locator("#songs [data-do=selectSong]")
+    titles = rows.locator("span")
+    down = p.locator("[name=down]")
+    expect(titles).to_have_text(["12s.wav", "13s.wav", "14s.wav"])
+    expect(p.locator("#music-time")).to_contain_text("00:12")
+    p.locator("[name=offset]").fill("1.5")
+    down.select_option("stop")
+    p.locator("#audition").click()
+    button(p, "songUp", ".song-row:last-child")
+    expect(p.locator("#audition")).to_have_attribute("aria-label", "试听")
+    expect(titles).to_have_text(["12s.wav", "14s.wav", "13s.wav"])
+    with p.expect_file_chooser() as picker:
+        button(p, "replaceAudio", "#modal")
+    assert not picker.value.is_multiple()
+    picker.value.set_files(audio(15))
+    expect(p.locator("#music-time")).to_contain_text("00:15")
+    p.locator("[name=offset]").fill("2")
+    down.select_option("next")
+    rows.last.click()
+    button(p, "deleteAudio", "#modal")
+    with p.expect_file_chooser() as picker:
+        button(p, "addSongs", "#modal")
+    assert picker.value.is_multiple()
+    picker.value.set_files([audio(16), audio(17)])
+    rows.last.click()
+    button(p, "deleteAudio", "#modal")
+    expect(titles).to_have_text(["12s.wav", "15s.wav", "16s.wav"])
+    down.select_option("stop")
+    p.locator("[name=ending]").select_option("stay")
+    submit(p)
+    saved(p)
+    p.reload()
+    expect(p.locator("#page-list .media-badge.note")).to_have_attribute(
+        "title", re.compile("3 首")
+    )
+    button(p, "music", "#inspector")
+    expect(titles).to_have_text(["12s.wav", "15s.wav", "16s.wav"])
+    expect(down).to_have_value("stop")
+    button(p, "deleteAudio", "#modal")
+    button(p, "close", "#modal")  # Cancel draft deletion.
+    menu(p, "tools", "check")
+    expect(p.locator("#modal")).to_contain_text("3 个媒体引用 · 0 项提示")
+    button(p, "close", "#modal")
+    with TemporaryDirectory() as temp:
+        show = export(p, Path(temp), "share")
+        edit = export(p, Path(temp), "saveAs")
+        p.close()
+        q = open_app(browser)
+        upload(q, "project", edit)
+        saved(q)
+        q.reload()
+        for tab, viewer in [(q, False), (open_app(browser, file=show), True)]:
+            watch_music(tab)
+            button(tab, "play", "#welcome" if viewer else "#top")
+            slide = tab.locator(".slide.active")
+            tab.wait_for_function(
+                "tracks.length===1 && tracks[0].duration===12 && tracks[0].currentTime>1.5"
+            )
+            tab.keyboard.down("ArrowDown")
+            tab.keyboard.down("ArrowDown")
+            tab.keyboard.up("ArrowDown")
+            assert tab.evaluate("tracks.length===1 && tracks[0].paused")
+            expect(slide).to_have_attribute("data-page-name", "第 1 页")
+            tab.keyboard.press("ArrowDown")
+            tab.wait_for_function(
+                "tracks.length===2 && tracks[1].duration===15 && tracks[1].currentTime>2"
+            )
+            tab.keyboard.press("PageDown")
+            tab.wait_for_function(
+                "tracks.length===3 && tracks[1].paused && tracks[2].duration===16 && tracks[2].currentTime>0"
+            )
+            expect(slide).to_have_attribute("data-page-name", "第 1 页")
+            tab.keyboard.press("ArrowDown")
+            assert tab.evaluate("tracks[2].paused")
+            expect(slide).to_have_attribute("data-page-name", "第 1 页")
+            tab.keyboard.press("ArrowDown")
+            expect(slide).to_have_attribute("data-page-name", "第 2 页")
+            tab.keyboard.press("ArrowUp")
+            tab.wait_for_function(
+                "tracks.length===4 && tracks[3].duration===12 && tracks[3].currentTime>1.5"
+            )
+            tab.close()
+
+
+def test_playlist_controls(browser):
+    p = open_app(browser)
+    upload(p, "audio", [audio(24), audio(25)])
+    saved(p)
+    button(p, "add")
+    button(p, "prev", "#page-controls")
+    watch_music(p)
+    slide = p.locator(".slide.active")
+    button(p, "music", "#inspector")
+    p.locator("[name=mode]").select_option("steps")
+    p.locator("[name=ending]").select_option("stay")
+    p.locator("#songs [data-do=selectSong]").last.click()
+    p.locator("[name=down]").select_option("next")
+    submit(p)
+    button(p, "play")
+    assert not p.evaluate("tracks.length")
+    p.keyboard.press("ArrowDown")
+    p.wait_for_function("tracks.length===1 && tracks[0].currentTime>0")
+    # Natural end already counts as the stop; the next click plays song 2.
+    p.evaluate("tracks[0].currentTime=23.8")
+    p.wait_for_function("tracks[0].ended")
+    p.mouse.click(190, 180)
+    p.wait_for_function(
+        "tracks.length===2 && tracks[1].duration===25 && !tracks[1].paused"
+    )
+    p.locator("#show-toggle").click()
+    bar = p.locator(".show-music")
+    expect(bar).to_contain_text("2/2 · 25s.wav")
+    expect(bar.locator("[data-do=nextSong]")).to_be_disabled()
+    bar.locator("input[type=range]").fill("39")
+    button(p, "prevSong", "#playbar")
+    p.wait_for_function(
+        "tracks.length===3 && tracks[1].paused && tracks[2].duration===24 && tracks[2].volume===0.39"
+    )
+    expect(bar.locator("[data-do=prevSong]")).to_be_disabled()
+    button(p, "nextSong", "#playbar")
+    p.wait_for_function(
+        "tracks.length===4 && tracks[2].paused && tracks[3].duration===25"
+    )
+    p.mouse.click(190, 180)
+    p.mouse.click(190, 180)
+    expect(slide).to_have_attribute("data-page-name", "第 2 页")
+    assert p.evaluate("tracks.every(a=>a.paused)")
+    p.keyboard.press("Escape")
+    button(p, "prev", "#page-controls")
+    for ending in ["next", "repeat", "sequence"]:
+        button(p, "music", "#inspector")
+        p.locator("[name=mode]").select_option("auto")
+        p.locator("[name=ending]").select_option(ending)
+        submit(p)
+        p.evaluate("tracks.length=0")
+        button(p, "play")
+        p.wait_for_function("tracks.length===1 && tracks[0].currentTime>0")
+        p.evaluate("tracks[0].currentTime=23.8")
+        p.wait_for_function(
+            "tracks.length===2 && tracks[1].currentTime>0 && tracks[1].duration===25"
+        )
+        expect(slide).to_have_attribute("data-page-name", "第 1 页")
+        p.evaluate("tracks[1].currentTime=24.8")
+        p.wait_for_function("tracks[1].ended")
+        if ending == "next":
+            expect(slide).to_have_attribute("data-page-name", "第 2 页")
+        else:
+            expect(slide).to_have_attribute("data-page-name", "第 1 页")
+            if ending == "repeat":
+                p.wait_for_function(
+                    "tracks.length===3 && tracks[2].duration===24 && tracks[2].currentTime>0"
+                )
+            else:
+                assert p.evaluate("tracks.length===2 && tracks.every(a=>a.paused)")
+        p.keyboard.press("Escape")
+        if ending == "next":
+            button(p, "prev", "#page-controls")
+    # Global lists keep their cursor across pages, without eating navigation.
+    button(p, "music", "#inspector")
+    p.locator("[name=scope]").select_option("global")
+    expect(p.locator("[name=down]")).to_be_hidden()
+    submit(p)
+    p.evaluate("tracks.length=0")
+    button(p, "play")
+    p.locator("#show-toggle").click()
+    button(p, "nextSong", "#playbar")
+    p.wait_for_function("tracks.length===2 && tracks[1].currentTime>0")
+    p.keyboard.press("ArrowDown")
+    expect(slide).to_have_attribute("data-page-name", "第 2 页")
+    assert p.evaluate("tracks.length===2 && !tracks[1].paused && tracks[0].paused")
+    p.close()
+
+
+def test_mouse_reset(browser):
+    p = open_app(browser)
+    button(p, "timer")
+    submit(p)
+    field(p, "scale", 260)
+    expect(p.locator(".timer-reset")).to_have_count(0)
+    upload(p, "audio", [audio(18), audio(21)])
+    saved(p)
+    watch_music(p)
+    button(p, "play")
+    t = p.locator(TIMER)
+    reset = t.get_by_role("button", name="复位计时器")
+    p.mouse.move(12, 15)
+    expect(reset).to_have_css("opacity", "0")
+    t.click()
+    expect(t).to_have_text("04:59")
+    p.keyboard.press("ArrowDown")
+    p.wait_for_function(
+        "tracks.length===2 && tracks[0].paused && tracks[1].duration===21 && tracks[1].currentTime>0"
+    )
+    for w, h in [(1366, 768), (940, 600), (1024, 450)]:
+        p.set_viewport_size({"width": w, "height": h})
+        t.hover()
+        reset.hover()
+        expect(reset).to_have_css("opacity", "1")
+        r = reset.bounding_box()
+        assert 35 < r["width"] < 37 and 0 < r["x"] < w - 35 and 0 < r["y"] < h - 35, r
+    reset.click()
+    expect(t).to_have_attribute("data-timer-state", "ready")
+    expect(t).to_have_text("05:00")
+    assert p.evaluate("tracks.length===2 && tracks[1].paused")
+    t.click()
+    p.wait_for_function(
+        "tracks.length===3 && tracks[2].duration===18 && tracks[2].currentTime>0"
+    )
+    p.keyboard.press("r")
+    expect(t).to_have_attribute("data-timer-state", "ready")
+    p.keyboard.press("Escape")
+    expect(p.locator(".timer-reset")).to_have_count(0)
+    p.close()
+
+
 def test_show_tools(browser):
     p = open_app(browser)
     upload(p, "audio", audio(15))
@@ -976,6 +1212,9 @@ if __name__ == "__main__":
             test_music_steps,
             test_music_endings,
             test_music_range,
+            test_playlist,
+            test_playlist_controls,
+            test_mouse_reset,
             test_show_tools,
             test_drag_scroll,
             test_edits,

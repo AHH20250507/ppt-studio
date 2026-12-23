@@ -20,7 +20,7 @@ const refs = (d) =>
   new Set(
     [
       ...d.pages.flatMap((p) => p.items.flatMap((e) => [e.asset, e.poster])),
-      ...d.tracks.map((t) => t.asset),
+      ...d.tracks.flatMap(songsOf).map((song) => song.asset),
     ].filter(Boolean),
   );
 function register(blob, key = uid()) {
@@ -643,6 +643,16 @@ function validate(doc) {
     ![doc.w, doc.h].every((n) => Number.isFinite(n) && n > 0 && n <= 16000)
   )
     throw Error("项目格式不完整或版本不兼容");
+  for (const t of doc.tracks) {
+    if (
+      !t ||
+      (t.more != null && !Array.isArray(t.more)) ||
+      songsOf(t).some(
+        (song) => !song || typeof song.asset !== "string" || !song.asset,
+      )
+    )
+      throw Error("音乐列表格式异常");
+  }
   const ids = new Set();
   for (const p of doc.pages) {
     if (!Array.isArray(p.items)) throw Error("缺少页面内容");
@@ -676,7 +686,10 @@ async function unpack(data) {
     ids.set(k, register(b));
     delete data.assets[k];
   }
-  for (const e of [...doc.tracks, ...doc.pages.flatMap((p) => p.items)])
+  for (const e of [
+    ...doc.tracks.flatMap(songsOf),
+    ...doc.pages.flatMap((p) => p.items),
+  ])
     for (const name of ["asset", "poster"])
       if (e[name]) e[name] = ids.get(e[name]);
   return doc;
