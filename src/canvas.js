@@ -123,6 +123,23 @@ function shadow(kind, text = false) {
         : "0 4px 14px #19295121"
       : "none";
 }
+// Keep a fine edge instead of enlarging the halo along with the digits.
+// Use 1px in thumbnails and the settings preview, outside the live slide.
+function timerInk({ color, shadow, stroke }) {
+  const px = "var(--clock-px, 1px)";
+  return {
+    color,
+    textShadow:
+      shadow === "strong"
+        ? `0 calc(2 * ${px}) calc(3 * ${px}) #0008`
+        : shadow === "soft"
+          ? `0 ${px} ${px} #07152930`
+          : "none",
+    webkitTextStroke: stroke
+      ? `${px} ${lightColor(color) ? "#09172c60" : "#ffffff30"}`
+      : "0 transparent",
+  };
+}
 function background(p) {
   return p.bg === "legacy"
     ? legacyBg
@@ -139,7 +156,7 @@ function styleNode(n, e, doc = D, mini = false) {
       image: e.fill ? "fullscreen-cover" : "custom-img",
       video: e.fill ? "fullscreen-video" : "custom-video",
       web: "web-frame",
-      html: e.fill ? "fullscreen-html" : "custom-html",
+      html: e.fill ? "html-frame fullscreen-html" : "html-frame custom-html",
       text: "custom-text",
       timer: "countdown-timer custom-text",
       shape: "shape",
@@ -189,14 +206,8 @@ function styleNode(n, e, doc = D, mini = false) {
       if (present) placeTimerReset(n, e);
       else $(".timer-reset", n)?.remove();
     }
-    Object.assign(s, {
-      fontSize: e.size + "px",
-      color: e.color,
-      textShadow: shadow(e.shadow, true),
-      webkitTextStroke: e.stroke
-        ? `1px ${lightColor(e.color) ? "#09172c70" : "#ffffff44"}`
-        : "0 transparent",
-    });
+    s.fontSize = e.size + "px";
+    Object.assign(s, timerInk(e));
   } else if (t === "shape") {
     const path = {
       circle: "ellipse(50% 50% at 50% 50%)",
@@ -242,9 +253,7 @@ function liveNode(e) {
     n.model = e;
     return n;
   }
-  n = document.createElement(
-    { video: "video", image: "img", html: "iframe" }[e.type] || "div",
-  );
+  n = document.createElement({ video: "video", image: "img" }[e.type] || "div");
   nodes.set(e.id, n);
   n.model = e;
   n.dataset.key = key;
@@ -272,16 +281,20 @@ function liveNode(e) {
     };
   }
   if (e.type === "html") {
-    n.title = titleOf(e);
-    n.setAttribute(
+    // Keep placement, animation and the editing shield at slide coordinates.
+    // Only the inner browsing context scales, just like an online page.
+    const frame = document.createElement("iframe");
+    frame.title = titleOf(e);
+    frame.setAttribute(
       "sandbox",
       "allow-scripts allow-forms allow-modals allow-pointer-lock",
     );
-    n.setAttribute("allow", "fullscreen; autoplay");
+    frame.setAttribute("allow", "fullscreen; autoplay");
+    n.append(frame);
     const b = media.get(e.asset);
     if (b)
       b.text().then((s) => {
-        if (n.isConnected) n.srcdoc = s;
+        if (frame.isConnected) frame.srcdoc = s;
       });
   }
   return n;
@@ -338,7 +351,7 @@ function syncPages() {
   if (p.id !== activePage) {
     for (const n of nodes.values()) {
       if (n.tagName === "VIDEO") n.pause();
-      if (!n.matches("iframe") || !n.dataset.keep) n.remove();
+      if (!n.dataset.keep) n.remove();
     }
     nodes.clear();
     activePage = p.id;
@@ -361,7 +374,7 @@ function syncPages() {
     el.dataset.pageName = pageTitle(s, i);
     el.dataset.id = s.id;
     if (i === idx)
-      for (const f of $$("iframe[data-keep]", el))
+      for (const f of $$(".html-frame[data-keep]", el))
         nodes.set(f.dataset.assetId, f);
   });
 }
@@ -386,11 +399,22 @@ function layout() {
     left: Math.max(0, (stage.clientWidth - sw) / 2) + "px",
     top: Math.max(0, (stage.clientHeight - sh) / 2) + "px",
   });
-  Object.assign(shell.container.style, {
+  const sx = sw / D.w,
+    sy = sh / D.h,
+    scale = Math.max(sx, sy),
+    css = shell.container.style;
+  Object.assign(css, {
     width: D.w + "px",
     height: D.h + "px",
-    transform: `scale(${sw / D.w},${sh / D.h})`,
+    transform: `scale(${sx},${sy})`,
   });
+  // Keep the slide's logical coordinates. Only the web viewport needs to
+  // rerasterize; the browser already accounts for the display's pixel ratio.
+  css.setProperty("--web-scale", clamp(scale, present ? 0.5 : 1, 4));
+  css.setProperty(
+    "--clock-px",
+    1 / Math.max(1, scale * devicePixelRatio) + "px",
+  );
   if ($("#zoom-label"))
     $("#zoom-label").textContent =
       zoom === 1 ? "适应窗口" : Math.round(100 * zoom) + "%";

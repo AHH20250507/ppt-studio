@@ -462,18 +462,18 @@ function exitShow() {
     .get(pg().id)
     ?.getAnimations()
     .forEach((a) => a.cancel());
-  for (const f of $$("iframe[data-keep]")) {
+  for (const f of $$(".html-frame[data-keep]")) {
     f.remove();
     nodes.delete(f.dataset.assetId);
   }
   for (const n of nodes.values()) {
     n.style.visibility = "";
     n.getAnimations().forEach((a) => a.cancel());
-    if (n.tagName === "IFRAME") n.remove();
+    if (n.model.type === "html") {
+      n.remove();
+      nodes.delete(n.dataset.assetId);
+    }
   }
-  nodes.forEach((n, id) => {
-    if (n.tagName === "IFRAME") nodes.delete(id);
-  });
   document.body.classList.toggle("waiting", viewer);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   render();
@@ -576,8 +576,11 @@ function playbar() {
 }
 act.refreshWeb = () => {
   for (const n of nodes.values()) {
-    if (n.tagName === "IFRAME") n.srcdoc = n.srcdoc;
-    if (n.model.type === "web" && visibility(n.model)) mountWeb(n, true);
+    if (
+      n.model.type === "html" ||
+      (n.model.type === "web" && visibility(n.model))
+    )
+      reloadFrame(n);
   }
   setShowTools(false);
 };

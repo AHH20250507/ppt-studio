@@ -155,6 +155,10 @@ async function pdfPage(ctx, doc, page, css, signal, unavailable) {
   ctx.fillRect(0, 0, w, h);
   const group = document.createElement("div");
   group.style.cssText = `position:relative;width:${w}px;height:${h}px;overflow:hidden`;
+  group.style.setProperty(
+    "--clock-px",
+    1 / Math.max(1, width / w, height / h) + "px",
+  );
   const bg = background(page);
   if (bg.includes("gradient")) group.style.background = bg;
   else {

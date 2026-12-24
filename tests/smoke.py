@@ -1829,6 +1829,99 @@ def test_web_editor(browser):
     p.close()
 
 
+def test_sharp_output(browser):
+    # A responsive web app should keep its original layout but draw at the
+    # projected pixel density, even when the slide is opened on another screen.
+    content = """<!doctype html><body style="margin:0;min-height:3000px">
+        <canvas style="width:500px;height:160px"></canvas>
+        <button style="position:fixed;inset:40% 30%" onclick="this.textContent=6*7">6 x 7</button>
+        <script>
+          function draw(){document.querySelector('canvas').width=Math.round(500*devicePixelRatio)}
+          requestAnimationFrame(draw);
+          addEventListener('resize',draw);
+        </script>"""
+    p = open_app(browser, width=1920, height=1080)
+    address = "https://density.test/calc"
+    p.route(address, lambda r: r.fulfill(content_type="text/html", body=content))
+    menu(p, "mediaMenu", "web")
+    p.locator("#web-url").fill(address)
+    submit(p)
+    button(p, "play")
+    frame = p.locator(ACTIVE + "iframe")
+    inside = p.frame_locator(ACTIVE + "iframe")
+    expect(inside.locator("canvas")).to_have_js_property("width", 600)
+    web = frame.element_handle().content_frame()
+
+    def check_density(f, width, height, fraction=1):
+        f.wait_for_function("d=>Math.abs(devicePixelRatio-d)<0.001", arg=width / 1600)
+        box = frame.bounding_box()
+        w, h, d = f.evaluate("[innerWidth,innerHeight,devicePixelRatio]")
+        for size, actual, logical, screen in [
+            (w, box["width"], 1600, width),
+            (h, box["height"], 900, height),
+        ]:
+            assert abs(size - logical * fraction) <= 1, (size, logical)
+            assert abs(actual - screen * fraction) <= 1, box
+            assert abs(size * d - actual) <= 2, (size, d, actual)
+
+    check_density(web, 1920, 1080)
+    frame.click()
+    expect(inside.locator("button")).to_have_text("42")
+    p.mouse.wheel(0, 500)
+    web.wait_for_function("scrollY>100")
+    for w, h in [(3840, 2160), (1280, 720), (2560, 1440)]:
+        p.set_viewport_size({"width": w, "height": h})
+        check_density(web, w, h)
+        assert web.evaluate("scrollY>100")
+        expect(inside.locator("button")).to_have_text("42")
+    p.keyboard.press("Escape")
+
+    # A local interactive HTML widget uses the same resolution treatment inside
+    # its own resize/drag box. Keep its progress across slides and allow reload.
+    button(p, "add")
+    upload(p, "html", filedata("calc.html", "text/html", content.encode()))
+    expect(inside.locator("button")).to_be_visible()
+    p.locator("#inspector [data-field=keep]").check()
+    button(p, "play")
+    local = frame.element_handle().content_frame()
+    check_density(local, 2560, 1440, 0.5)
+    frame.click()
+    expect(inside.locator("button")).to_have_text("42")
+    p.locator("#stage").focus()
+    p.keyboard.press("ArrowUp")
+    expect(frame).to_have_attribute("src", address)
+    p.keyboard.press("ArrowDown")
+    expect(inside.locator("button")).to_have_text("42")
+    p.locator("#show-toggle").click()
+    button(p, "refreshWeb", "#playbar")
+    expect(inside.locator("button")).to_have_text("6 x 7")
+    expect(inside.locator("canvas")).to_have_js_property("width", 800)
+    p.keyboard.press("Escape")
+
+    button(p, "add")
+    button(p, "timer")
+    submit(p)
+    field(p, "scale", 260)
+    button(p, "play")
+    n = p.locator(TIMER)
+    n.click()
+    expect(n).to_have_attribute("data-timer-state", "running")
+    for w, h in [(2560, 1440), (3840, 2160), (1920, 1080)]:
+        p.set_viewport_size({"width": w, "height": h})
+        expect(p.locator("#surface")).to_have_css("width", f"{w}px")
+        assert n.evaluate("""n=>{
+            const s=getComputedStyle(n.querySelector('.countdown-display'));
+            const k=n.getBoundingClientRect().width/parseFloat(getComputedStyle(n).width);
+            const stroke=parseFloat(s.webkitTextStrokeWidth)*k;
+            const blur=parseFloat(s.textShadow.split(' ').at(-1))*k;
+            return parseFloat(s.fontSize)>450 && s.paintOrder.startsWith('stroke') &&
+              stroke>0 && stroke<=1.01 && blur>0 && blur<=1.01;
+        }""")
+        expect(n).to_have_attribute("data-timer-state", "running")
+    expect(n).not_to_have_text("05:00")
+    p.close()
+
+
 def test_web_fallback(browser):
     p = open_app(browser)
     url = "https://blocked.test/data"
@@ -1955,6 +2048,7 @@ if __name__ == "__main__":
             test_media,
             test_online_web,
             test_web_editor,
+            test_sharp_output,
             test_web_fallback,
             test_video_preview,
             test_first_frame,

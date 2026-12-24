@@ -348,11 +348,14 @@ act.interact = () => {
   paint();
   inspector();
 };
-act.reloadFrame = () => {
-  const f = nodes.get(current().id);
-  if (f.model.type === "web") mountWeb(f, true);
-  else f.srcdoc = f.srcdoc;
-};
+function reloadFrame(n) {
+  if (n.model.type === "web") mountWeb(n, true);
+  else if (n.model.type === "html") {
+    const frame = $("iframe", n);
+    frame.srcdoc = frame.srcdoc;
+  }
+}
+act.reloadFrame = () => reloadFrame(nodes.get(current().id));
 // A fresh, paused decoder gives us the first frame of the file, even for a
 // slide that has never been opened. Do not seek or touch the live player.
 async function firstVideoFrame(asset, signal) {
@@ -590,9 +593,7 @@ function timerDialog(e) {
       display,
       clockText(up ? 0 : +data.t0 * 3600 + +data.t1 * 60 + +data.t2),
     );
-    display.style.color = data.color;
-    display.style.textShadow = shadow(data.shadow, true);
-    display.style.webkitTextStroke = data.stroke ? "1px #10264233" : "0";
+    Object.assign(display.style, timerInk(data));
     display.style.background = lightColor(data.color) ? "#505e73" : "#eef1f6";
   };
   act.quickTime = (el) => {

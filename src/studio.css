@@ -595,6 +595,7 @@ aside {
 }
 .item.countdown-timer,
 #timer-preview {
+  paint-order: stroke fill;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -667,7 +668,7 @@ aside {
     opacity: 0.68;
   }
 }
-iframe.item,
+.slide .html-frame,
 video.item,
 .mini img:is(.fullscreen-video, .custom-video) {
   border: 0;
@@ -720,11 +721,26 @@ video.item,
 .web-frame {
   background: #fff;
 }
-.web-frame iframe {
+.web-frame,
+.html-frame {
+  overflow: clip;
+}
+.item > iframe {
   display: block;
   width: 100%;
   height: 100%;
   border: none;
+}
+/* Render the embedded page at output density, then cancel the outer scale.
+   Compensate percentage sizes as well, so responsive sites keep their layout. */
+@supports (zoom: 1) {
+  .item > iframe {
+    zoom: var(--web-scale, 1);
+    width: calc(100% * var(--web-scale, 1));
+    height: calc(100% * var(--web-scale, 1));
+    transform-origin: 0 0;
+    transform: scale(calc(1 / var(--web-scale, 1)));
+  }
 }
 .web-status {
   height: 100%;
@@ -758,7 +774,7 @@ video.item,
   font-size: 20px;
 }
 #stage.dragging .web-frame iframe,
-iframe.item:not(.interacting) {
+.html-frame:not(.interacting) > iframe {
   pointer-events: none;
 }
 .frame-shield {
