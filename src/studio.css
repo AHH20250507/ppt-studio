@@ -737,6 +737,12 @@ video.item,
   color: #4b5670;
   font-size: 22px;
 }
+.web-status > span {
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .web-status strong {
   font-size: 30px;
   color: var(--ink);
@@ -751,7 +757,7 @@ video.item,
   border: 1px solid var(--line);
   font-size: 20px;
 }
-.web-frame:not(.interacting) iframe,
+#stage.dragging .web-frame iframe,
 iframe.item:not(.interacting) {
   pointer-events: none;
 }
@@ -849,6 +855,27 @@ video.item:not(.interacting)::-webkit-media-controls {
   width: 9px;
   border-radius: 3px;
 }
+#web-move {
+  position: absolute;
+  top: -23px;
+  left: min(0px, 50% - 76px);
+  transform: translateY(-50%);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  font-size: 12px;
+  height: 24px;
+  padding: 0 9px 0 5px;
+  border-radius: 12px;
+  background: var(--blue);
+  color: white;
+  cursor: grab;
+}
+#web-move:active {
+  cursor: grabbing;
+}
 #rotate-handle {
   width: 23px;
   height: 23px;
@@ -900,6 +927,7 @@ video.item:not(.interacting)::-webkit-media-controls {
 #inspector section {
   padding: 16px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 11px;
   border-bottom: 1px solid var(--line);
 }
@@ -1842,6 +1870,12 @@ dialog:has(.music-editor) {
   }
   #page-list {
     padding-left: 6px;
+  }
+}
+@media (max-height: 680px) {
+  #inspector:has(.web-host) section {
+    padding-block: 9px;
+    gap: 8px;
   }
 }
 @media (max-width: 1120px) {

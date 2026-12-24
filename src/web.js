@@ -62,27 +62,15 @@ function webDialog(item) {
 act.web = () => webDialog();
 act.editWeb = () => webDialog(current());
 function webForm(e) {
-  const active = playingFrame === e.id;
   return (
     section(
       "在线网页",
       `<div class="web-host" title="${esc(e.href)}">${icon("web", 16)}<span>${esc(webAddress(e.href)?.host || "网址无效")}</span>${ib("editWeb", "pen", "修改网页地址")}</div>` +
         buttonRow(
-          btn(
-            "interact",
-            active ? "结束试用" : "试用网页",
-            active ? "stop" : "play",
-          ),
           btn("reloadFrame", "重新加载", "rotate"),
+          btn("openWeb", "新窗口打开", "external", "在浏览器中打开"),
         ) +
-        btn(
-          "openWeb",
-          "在浏览器中打开",
-          "external",
-          "在浏览器中打开",
-          "block",
-        ) +
-        `<small>${active ? "按 Esc 结束试用。" : "双击网页即可试用。"}放映时用鼠标滚动网页，按 ↑ ↓ 翻页。</small>`,
+        `<small>滚轮浏览网页，放映时按 ↑ ↓ 翻页。</small>`,
     ) +
     section(
       "显示",
@@ -100,9 +88,11 @@ function webForm(e) {
     )
   );
 }
-function webPlaceholder(n, e, doc) {
+function webPlaceholder(n, e, doc, mini = false) {
   const { w, h } = frameBox(e, doc);
-  const name = webAddress(e.href)?.host || "在线网页";
+  const host = webAddress(e.href)?.host || "在线网页";
+  const name =
+    mini && host.length > 18 ? `${host.slice(0, 8)}…${host.slice(-9)}` : host;
   n.classList.add("placeholder");
   n.textContent = name;
   Object.assign(n.style, {
@@ -195,6 +185,9 @@ window.addEventListener("blur", () => {
   setTimeout(() => {
     const frame = document.activeElement;
     if (!frame?.matches(".web-frame > iframe") || shell.modal.open) return;
+    const item = frame.parentElement.model;
+    if (!present && !viewer && !item.lock && !sel.includes(item.id))
+      pick(item, false);
     shell.stage.focus({ preventScroll: true });
   }, 0);
 });

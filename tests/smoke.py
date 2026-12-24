@@ -1662,6 +1662,7 @@ def test_online_web(browser):
     expect(p.locator("#page-list .media-badge.web")).to_have_count(1)
     expect(p.locator(selector)).to_have_attribute("src", site + "start")
     expect(p.locator("#page-list .web-frame")).to_have_text("slides.test")
+    expect(p.frame_locator(selector).locator("#intro")).to_be_visible()
     button(p, "editWeb")
     p.locator("#web-url").fill(address)
     submit(p)
@@ -1670,12 +1671,14 @@ def test_online_web(browser):
     expect(p.locator(selector)).to_have_attribute("src", site + "start")
     button(p, "redo")
     expect(p.locator(selector)).to_have_attribute("src", address)
-    p.locator(ACTIVE + ".frame-shield").dblclick()
-    expect(p.locator(ACTIVE + ".web-frame.interacting")).to_be_visible()
+    expect(p.locator(ACTIVE + ".frame-shield")).to_have_count(0)
+    expect(p.frame_locator(selector).locator("button")).to_be_visible()
+    p.locator(selector).click()
+    expect(p.frame_locator(selector).locator("button")).to_have_text("Clicked")
     button(p, "reloadFrame")
     expect(p.frame_locator(selector).locator("#intro")).to_be_visible()
-    button(p, "interact")
     button(p, "fill")
+    p.locator('[data-section="web-layout"]').click()
     expect(p.locator("#element-toolbar")).to_be_visible()
     button(p, "fill")
     saved(p)
@@ -1721,6 +1724,109 @@ def test_online_web(browser):
             assert len(requests) == 2
             check_keys(q)
             q.close()
+
+
+def test_web_editor(browser):
+    # Long hosts must not widen the inspector. URL paths and queries stay intact.
+    site = "https://" + "a" * 55 + ".long-subdomain.slides.test/"
+    url = site + "guide/" + "b" * 600 + "?x=1&mode=full#intro"
+    selector = ACTIVE + ".web-frame iframe"
+
+    def serve(route):
+        route.fulfill(path=ROOT / "web-check.html")
+
+    def browse(p):
+        web = p.locator(selector)
+        frame = web.element_handle().content_frame()
+        expect(frame.locator("h1")).to_be_visible()
+        assert frame.url == url
+        box = web.bounding_box()
+        # Use the real wheel, without clicking or activating the frame first.
+        p.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        p.mouse.wheel(0, 1800)
+        frame.wait_for_function("scrollY >= innerHeight - 3")
+        p.mouse.wheel(0, -1800)
+        frame.wait_for_function("scrollY < 3")
+        assert web.bounding_box() == box
+        expect(p.locator("#stage")).to_have_js_property("scrollTop", 0)
+        return frame
+
+    def fits(p):
+        panel = p.locator("#inspector")
+        assert panel.evaluate(
+            "n => n.clientWidth === n.scrollWidth && n.clientHeight === n.scrollHeight"
+        )
+        host = panel.locator(".web-host span")
+        expect(host).to_have_css("text-overflow", "ellipsis")
+        assert host.evaluate("n => n.scrollWidth > n.clientWidth && n.clientWidth > 90")
+        for action in ["editWeb", "reloadFrame", "openWeb", "fill"]:
+            button = panel.locator(f'[data-do="{action}"]')
+            expect(button).to_be_in_viewport(ratio=1)
+            assert button.evaluate("n => n.scrollWidth <= n.clientWidth")
+
+    p = open_app(browser, 1024, 720)
+    p.route(site + "**", serve)
+    button(p, "add")
+    menu(p, "mediaMenu", "web")
+    p.locator("#web-url").fill(url)
+    submit(p)
+    fits(p)
+    browse(p)
+    button(p, "editWeb")
+    expect(p.locator("#web-url")).to_have_value(url)
+    submit(p)
+    button(p, "fill")
+    for width, height in [(1024, 720), (1280, 600), (1440, 900)]:
+        p.set_viewport_size({"width": width, "height": height})
+        fits(p)
+    frame = browse(p)
+    p.keyboard.press("Escape")
+    expect(p.locator("#web-move")).to_have_count(0)
+    browse(p)
+    p.locator(selector).click()
+    expect(p.locator("#stage")).to_be_focused()
+    expect(p.locator("#web-move")).to_be_visible()
+
+    # Dragging over the embedded document should neither lose mouseup nor reload it.
+    def drag(handle, dx, dy):
+        handle.hover()
+        rect = handle.bounding_box()
+        p.mouse.down()
+        p.mouse.move(
+            rect["x"] + rect["width"] / 2 + dx,
+            rect["y"] + rect["height"] / 2 + dy,
+            steps=5,
+        )
+        p.mouse.up()
+        expect(p.locator("#stage.dragging")).to_have_count(0)
+        assert not frame.is_detached()
+        return p.locator(selector).bounding_box()
+
+    before = p.locator(selector).bounding_box()
+    moved = drag(p.locator("#web-move"), 42, 30)
+    assert (
+        abs(moved["x"] - before["x"] - 42) < 1
+        and abs(moved["y"] - before["y"] - 30) < 1
+    )
+    reduced = drag(p.locator('[data-h="se"]'), -90, -45)
+    assert reduced["width"] < moved["width"] - 70
+    browse(p)
+    button(p, "prev", "#page-controls")
+    button(p, "next", "#page-controls")
+    browse(p)
+    expect(p.locator("#web-move")).to_have_count(0)
+    p.locator(selector).click()
+    expect(p.locator("#web-move")).to_be_visible()
+    p.keyboard.press("ArrowUp")
+    expect(p.locator(selector)).to_have_count(0)
+    with TemporaryDirectory() as folder:
+        doc = export(p, Path(folder), "saveAs")
+        q = open_app(browser, file=doc)
+        q.route(site + "**", serve)
+        button(q, "next", "#page-controls")
+        browse(q)
+        q.close()
+    p.close()
 
 
 def test_web_fallback(browser):
@@ -1848,6 +1954,7 @@ if __name__ == "__main__":
             test_library,
             test_media,
             test_online_web,
+            test_web_editor,
             test_web_fallback,
             test_video_preview,
             test_first_frame,

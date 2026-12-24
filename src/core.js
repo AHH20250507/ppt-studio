@@ -280,15 +280,15 @@ function opts(entries, value) {
     .join("");
 }
 const pair = (...xs) => `<div class="pair">${xs.join("")}</div>`;
-const folded = new Set();
-function section(name, content) {
+const folded = new Set(["web-layout", "web-animation"]);
+function section(name, content, key = name) {
   if (!name) return `<section>${content}</section>`;
-  return `<section class="${folded.has(name) ? "folded" : ""}"><button type="button" data-do="fold" class="section-title" aria-expanded="${!folded.has(name)}">${esc(name)}${chev}</button>${content}</section>`;
+  return `<section class="${folded.has(key) ? "folded" : ""}"><button type="button" data-do="fold" data-section="${esc(key)}" class="section-title" aria-expanded="${!folded.has(key)}">${esc(name)}${chev}</button>${content}</section>`;
 }
 act.fold = (el) => {
   const off = el.parentNode.classList.toggle("folded");
-  if (off) folded.add(el.textContent);
-  else folded.delete(el.textContent);
+  if (off) folded.add(el.dataset.section);
+  else folded.delete(el.dataset.section);
   el.setAttribute("aria-expanded", !off);
 };
 function routeClick(ev) {

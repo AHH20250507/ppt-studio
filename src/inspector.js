@@ -291,6 +291,7 @@ function actionForm(e) {
           num("时长", "duration", e.duration ?? 0.45, 0.05, 20, 0.05),
           num("延迟", "delay", e.delay || 0, 0, 60, 0.1),
         ),
+      e.type === "web" ? "web-animation" : undefined,
     ) +
     (e.type === "web"
       ? ""
@@ -390,6 +391,7 @@ function inspector() {
           (many
             ? buttonRow(btn("group", "组合"), btn("ungroup", "取消组合"))
             : ""),
+        !many && e.type === "web" ? "web-layout" : undefined,
       );
       if (!many) body += actionForm(e);
     }

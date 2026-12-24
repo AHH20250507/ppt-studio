@@ -224,7 +224,7 @@ function styleNode(n, e, doc = D, mini = false) {
     if (e.poster) n.poster = url(e.poster);
     else n.removeAttribute("poster");
   }
-  if (t === "html" || t === "video" || t === "web")
+  if (t === "html" || t === "video")
     n.classList.toggle("interacting", playingFrame === e.id || present);
   if (t === "image" || t === "video" || t === "html")
     n.classList.toggle("missing", !media.has(e.asset));
@@ -322,11 +322,7 @@ function paint() {
       delete n.dataset.timerState;
     }
     if (e.type === "web" && !present) mountWeb(n);
-    if (
-      (e.type === "html" || e.type === "web") &&
-      !present &&
-      playingFrame !== e.id
-    ) {
+    if (e.type === "html" && !present && playingFrame !== e.id) {
       const hit = document.createElement("div");
       hit.className = "item frame-shield";
       hit.dataset.assetId = e.id;
@@ -442,7 +438,10 @@ function drawHandles() {
             `<i data-h="${k}" style="left:${k.includes("w") ? 0 : k.includes("e") ? 100 : 50}%;top:${k.includes("n") ? 0 : k.includes("s") ? 100 : 50}%;cursor:${k}-resize"></i>`,
         )
         .join("") +
-      `<div id="rotate-handle" title="拖动旋转，双击归零" data-h="rotate">${icon("rotate", 14)}</div>`;
+      `<div id="rotate-handle" title="拖动旋转，双击归零" data-h="rotate">${icon("rotate", 14)}</div>` +
+      (a.some((e) => e.type === "web")
+        ? `<div id="web-move" data-h="move" title="拖动调整网页位置">${icon("grip", 14)}移动</div>`
+        : "");
   }
   root.append(box);
 }
@@ -491,7 +490,7 @@ function preview(box, p, doc = D) {
     const n = document.createElement(pic ? "img" : "div");
     styleNode(n, e, doc, true);
     if (pic) n.src = pic;
-    else if (e.type === "web") webPlaceholder(n, e, doc);
+    else if (e.type === "web") webPlaceholder(n, e, doc, true);
     else if (["video", "html", "image"].includes(e.type)) {
       n.textContent =
         e.type === "html" ? "</> HTML" : e.type === "video" ? "▶ 视频" : "图片";

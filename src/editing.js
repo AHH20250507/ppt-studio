@@ -713,18 +713,20 @@ function startDrag(ev) {
   if (!h && !e) {
     if (!ev.shiftKey) select([]);
     drag = { kind: "marquee", start, prev: [...sel] };
-    return;
+  } else {
+    const a = selected();
+    if (!a.length || a.some((x) => x.lock || x.fill)) return;
+    ev.preventDefault();
+    drag = {
+      start,
+      kind: h || "move",
+      items: clone(a),
+      b: bounds(a),
+      moved: false,
+    };
   }
-  const a = selected();
-  if (!a.length || a.some((x) => x.lock || x.fill)) return;
-  ev.preventDefault();
-  drag = {
-    start,
-    kind: h || "move",
-    items: clone(a),
-    b: bounds(a),
-    moved: false,
-  };
+  // Keep mousemove and mouseup in the editor even when crossing a live site.
+  shell.stage.classList.add("dragging");
 }
 function dragMove(ev) {
   if (!drag) return;
@@ -808,7 +810,7 @@ function dragMove(ev) {
     }
     const node = nodes.get(e.id);
     styleNode(node, e);
-    if (e.type === "html" || e.type === "web") {
+    if (e.type === "html") {
       const hit = $(`.frame-shield[data-asset-id="${e.id}"]`);
       if (hit) placeShield(node, hit);
     }
@@ -818,6 +820,7 @@ function dragMove(ev) {
   shell.handles.append(...guides);
 }
 function finishDrag() {
+  shell.stage.classList.remove("dragging");
   if (!drag) return;
   const d = drag;
   drag = null;
@@ -844,7 +847,7 @@ shell.stage.addEventListener("dblclick", (ev) => {
   if (e.type === "text") beginEdit(e);
   if (e.type === "timer") act.editTimer();
   if (e.type === "image") act.crop();
-  if (e.type === "html" || e.type === "web") act.interact();
+  if (e.type === "html") act.interact();
   if (e.type === "video") act.testVideo();
 });
 shell.stage.addEventListener(
@@ -857,7 +860,7 @@ shell.stage.addEventListener(
       setZoom(zoom * (ev.deltaY > 0 ? 0.9 : 1.1));
       return;
     }
-    if (!e || e.fill || e.lock) return;
+    if (!e || e.fill || e.lock || e.type === "web") return;
     ev.preventDefault();
     if (!sel.includes(e.id)) select([e.id]);
     const w = clamp(
