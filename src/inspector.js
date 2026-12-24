@@ -354,6 +354,7 @@ function inspector() {
             "编辑计时器",
             "block",
           ) +
+            check("放映时常显控制按钮", "showControls", e.showControls) +
             num("字号", "size", e.size, 8, 2500) +
             color("数字颜色", "color", e.color) +
             field("阴影", "shadow", e.shadow, shadows),

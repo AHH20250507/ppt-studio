@@ -966,7 +966,7 @@ video.item:not(.interacting)::-webkit-media-controls {
   line-height: 1.6;
 }
 #inspector button:not(.square, .on),
-.content button:not(.square, .on, .primary) {
+.content button:not(.square, .on, .primary, .timer-controls button) {
   background: #f2f3f6;
 }
 #inspector button:not(.square):hover,
@@ -1343,10 +1343,94 @@ dialog.wide {
   font-weight: 600;
   box-shadow: 0 1px 4px #0002;
 }
-#timer-preview {
-  font-size: clamp(42px, 10vw, 61px);
+#timer-sample {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
   border-radius: 13px;
   height: 124px;
+}
+#timer-preview {
+  font-size: clamp(38px, 10vw, 59px);
+  cursor: default;
+}
+#timer-control-preview {
+  zoom: 0.8;
+}
+.timer-controls {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 28px;
+  background: #fafbfeef;
+  box-shadow:
+    0 0 0 1px #162a4514,
+    0 3px 10px #1028451a;
+  backdrop-filter: blur(14px);
+  color: #283444;
+  font:
+    500 14px/1 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    "Microsoft YaHei UI",
+    sans-serif;
+  letter-spacing: normal;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  cursor: default;
+}
+.countdown-timer > .timer-controls {
+  position: absolute;
+  z-index: 1;
+}
+.timer-controls button {
+  width: 80px;
+  height: 38px;
+  padding: 0;
+  border-radius: 22px;
+  touch-action: manipulation;
+}
+.timer-controls button:first-child {
+  color: white;
+  background: #0869dc;
+}
+.timer-controls button:first-child:hover {
+  background: #005bc5;
+}
+.timer-controls button:active {
+  filter: brightness(0.9);
+}
+.timer-controls button:focus-visible {
+  outline: 2px solid #0056c7;
+}
+.timer-controls svg {
+  width: 16px;
+  height: 16px;
+}
+.countdown-timer[data-timer-state="running"]
+  .timer-controls
+  button:first-child
+  svg {
+  stroke-width: 3.5;
+}
+@media (max-height: 720px) {
+  .content:has(#timer-sample) {
+    gap: clamp(7px, 5dvh - 23px, 10px);
+    padding-block: 4px 12px;
+  }
+  #timer-sample {
+    height: 105px;
+    gap: 4px;
+  }
+  #timer-preview {
+    font-size: min(10vw, 50px);
+  }
+  #time-options .buttons {
+    margin-block: 9px 12px;
+  }
 }
 .time-inputs {
   display: flex;
@@ -3682,8 +3766,8 @@ function styleNode(n, e, doc = D, mini = false) {
     span.style.fontSize = "";
     setDigits(span, clockText(e.up ? 0 : e.seconds));
     if (!mini) {
-      if (present) placeTimerReset(n, e);
-      else $(".timer-reset", n)?.remove();
+      if (present) placeTimerControls(n, e);
+      else $(".timer-reset, .timer-controls", n)?.remove();
     }
     s.fontSize = e.size + "px";
     Object.assign(s, timerInk(e));
@@ -3901,7 +3985,7 @@ function layout() {
   if (present) {
     resizeInk();
     for (const n of nodes.values())
-      if (n.model.type === "timer") placeTimerReset(n, n.model);
+      if (n.model.type === "timer") placeTimerControls(n, n.model);
   }
 }
 function bounds(items) {
@@ -4540,6 +4624,7 @@ function inspector() {
             "编辑计时器",
             "block",
           ) +
+            check("放映时常显控制按钮", "showControls", e.showControls) +
             num("字号", "size", e.size, 8, 2500) +
             color("数字颜色", "color", e.color) +
             field("阴影", "shadow", e.shadow, shadows),
@@ -6195,7 +6280,20 @@ function timerDialog(e) {
   const s = d.seconds || 300;
   dialog(
     e ? "编辑计时器" : "添加计时器",
-    `<div class="seg"><label><input type="radio" name="mode" value="down" ${!d.up ? "checked" : ""}>倒计时</label><label><input type="radio" name="mode" value="up" ${d.up ? "checked" : ""}>正计时</label></div><div id="timer-preview" class="countdown-display"></div><div id="time-options"><div class="time-inputs">${["时", "分", "秒"].map((x, i) => `<label><input type="number" required min="0" max="${i === 0 ? 999 : 59}" name="t${i}" value="${[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60][i]}">${x}</label>`).join("")}</div><div class="buttons">${[1, 3, 5, 10].map((n) => btn("quickTime", n + " 分钟", "", "设置时长", "", `data-min="${n}"`)).join("")}</div><label class="switch">最后 10 秒提醒<input type="checkbox" name="warn" ${d.warn ? "checked" : ""}></label></div><div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div><label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label><small>放映时点击数字开始或暂停。移到数字上，点旁边的复位按钮，或按 R 重置。</small><p id="timer-error"></p>`,
+    `<div class="seg"><label><input type="radio" name="mode" value="down" ${!d.up ? "checked" : ""}>倒计时</label><label><input type="radio" name="mode" value="up" ${d.up ? "checked" : ""}>正计时</label></div>
+    <div id="timer-sample">
+      <div id="timer-preview" class="countdown-display"></div>
+      <div id="timer-control-preview" inert hidden>${timerButtons()}</div>
+    </div>
+    <label class="switch">放映时常显控制按钮<input type="checkbox" name="showControls" ${d.showControls ? "checked" : ""}></label>
+    <div id="time-options">
+      <div class="time-inputs">${["时", "分", "秒"].map((x, i) => `<label><input type="number" required min="0" max="${i === 0 ? 999 : 59}" name="t${i}" value="${[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60][i]}">${x}</label>`).join("")}</div>
+      <div class="buttons">${[1, 3, 5, 10].map((n) => btn("quickTime", n + " 分钟", "", "设置时长", "", `data-min="${n}"`)).join("")}</div>
+      <label class="switch">最后 10 秒提醒<input type="checkbox" name="warn" ${d.warn ? "checked" : ""}></label>
+    </div>
+    <div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div>
+    <label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label>
+    <small id="timer-hint"></small><p id="timer-error"></p>`,
     e ? "更新计时器" : "插入",
     (data) => {
       const n = +data.t0 * 3600 + +data.t1 * 60 + +data.t2,
@@ -6208,6 +6306,7 @@ function timerDialog(e) {
         ...timerProps(up, n || s, d.size),
         shadow: data.shadow,
         warn: !!data.warn,
+        showControls: !!data.showControls,
         color: data.color,
         stroke: !!data.stroke,
       };
@@ -6240,7 +6339,13 @@ function timerDialog(e) {
       clockText(up ? 0 : +data.t0 * 3600 + +data.t1 * 60 + +data.t2),
     );
     Object.assign(display.style, timerInk(data));
-    display.style.background = lightColor(data.color) ? "#505e73" : "#eef1f6";
+    $("#timer-sample").style.background = lightColor(data.color)
+      ? "#505e73"
+      : "#eef1f6";
+    $("#timer-control-preview").hidden = !data.showControls;
+    $("#timer-hint").textContent = data.showControls
+      ? "放映时可用按钮开始、暂停、继续或重置计时。"
+      : "放映时点击数字开始或暂停，移到数字上可重置。";
   };
   act.quickTime = (el) => {
     f.t0.value = 0;
@@ -7328,23 +7433,35 @@ function visibility(e) {
     nodes.get(e.id)?.style.display !== "none"
   );
 }
-// A real button next to the digits, independent of the timer's scale and
-// rotation. Clamp its center to the slide even for an oversized timer.
-function placeTimerReset(n, e) {
-  let button = $(".timer-reset", n);
-  if (!button) {
-    button = document.createElement("button");
-    button.type = "button";
-    button.className = "timer-reset";
-    button.title = "复位计时器 (R)";
-    button.setAttribute("aria-label", "复位计时器");
-    button.innerHTML = icon("rotate", 18);
-    button.onclick = (ev) => {
-      ev.stopPropagation();
-      if (ev.detail) button.blur();
-      toggleClock(true);
-    };
-    n.append(button);
+function timerButtons() {
+  return `<div class="timer-controls" role="group" aria-label="计时控制">${btn("clock", "开始", "play", "开始计时")}${btn("reset", "重置", "rotate", "重置计时器")}</div>`;
+}
+function setTimerState(n, state) {
+  if (n.dataset.timerState === state) return;
+  n.dataset.timerState = state;
+  const button = $(".timer-controls [data-do=clock]", n);
+  if (!button) return;
+  const running = state === "running";
+  const label = running ? "暂停" : state === "paused" ? "继续" : "开始";
+  button.title = label + "计时";
+  button.setAttribute("aria-label", button.title);
+  button.innerHTML = icon(running ? "pause" : "play") + `<span>${label}</span>`;
+}
+// Keep the controls upright and at a fixed screen size, even when the timer
+// is rotated or the presentation is stretched to a different aspect ratio.
+function placeTimerControls(n, e) {
+  let control = $(".timer-controls, .timer-reset", n);
+  if (!control) {
+    if (e.showControls) {
+      n.insertAdjacentHTML("beforeend", timerButtons());
+    } else {
+      n.insertAdjacentHTML(
+        "beforeend",
+        btn("reset", "", "rotate", "复位计时器", "timer-reset"),
+      );
+      n.lastElementChild.title = "复位计时器 (R)";
+    }
+    control = n.lastElementChild;
   }
   const sx = parseFloat(shell.surface.style.width) / D.w;
   const sy = parseFloat(shell.surface.style.height) / D.h;
@@ -7352,18 +7469,33 @@ function placeTimerReset(n, e) {
   const angle = ((e.rot || 0) * Math.PI) / 180;
   const c = Math.cos(angle),
     s = Math.sin(angle);
-  const side = e.w / 2 + 14 / Math.max(sx, sy);
-  const mx = 22 / sx,
-    my = 22 / sy;
-  const fits = (x, y) => x >= mx && x <= D.w - mx && y >= my && y <= D.h - my;
-  const sign =
-    !fits(e.x + c * side, e.y + s * side) &&
-    fits(e.x - c * side, e.y - s * side)
-      ? -1
-      : 1;
-  const dx = clamp(e.x + sign * c * side, mx, D.w - mx) - e.x;
-  const dy = clamp(e.y + sign * s * side, my, D.h - my) - e.y;
-  Object.assign(button.style, {
+  let dx, dy;
+  if (e.showControls) {
+    // Prefer below the rotated digits, then above, then the roomier edge.
+    const mx = (control.offsetWidth / 2 + 8) / sx;
+    const my = (control.offsetHeight / 2 + 8) / sy;
+    const offset = (Math.abs(e.w * s) + Math.abs(e.h * c)) / 2 + my;
+    const above =
+      e.y + offset > D.h - my && (e.y - offset >= my || e.y > D.h / 2);
+    const y = clamp(e.y + (above ? -offset : offset), my, D.h - my);
+    // Leave the bottom-right show menu accessible on edge-aligned timers.
+    const right = (D.h - y - my) * sy < 52 ? 52 / sx : 0;
+    dx = clamp(e.x, mx, D.w - mx - right) - e.x;
+    dy = y - e.y;
+  } else {
+    const side = e.w / 2 + 14 / Math.max(sx, sy);
+    const mx = 22 / sx,
+      my = 22 / sy;
+    const fits = (x, y) => x >= mx && x <= D.w - mx && y >= my && y <= D.h - my;
+    const sign =
+      !fits(e.x + c * side, e.y + s * side) &&
+      fits(e.x - c * side, e.y - s * side)
+        ? -1
+        : 1;
+    dx = clamp(e.x + sign * c * side, mx, D.w - mx) - e.x;
+    dy = clamp(e.y + sign * s * side, my, D.h - my) - e.y;
+  }
+  Object.assign(control.style, {
     left: e.w / 2 + dx * c + dy * s + "px",
     top: e.h / 2 + dy * c - dx * s + "px",
     transform: `translate(-50%, -50%) rotate(${-angle}rad) scale(${1 / sx}, ${1 / sy})`,
@@ -7406,7 +7538,7 @@ function paintClock(e) {
   if (e.up)
     n.firstElementChild.style.fontSize =
       s >= 3600 ? Math.min(e.size, D.w / 4.7) + "px" : "";
-  n.dataset.timerState = clock.state;
+  setTimerState(n, clock.state);
   n.classList.toggle("warn", !!e.warn && !e.up && s <= 10 && s > 0);
   n.classList.toggle(
     "pulse-clock",
@@ -7416,7 +7548,7 @@ function paintClock(e) {
     if (!e.up && left <= 0) {
       clock.state = "done";
       clock.value = e.seconds * 1000;
-      n.dataset.timerState = "done";
+      setTimerState(n, "done");
       if (syncMusic(mainTrack())) {
         resetPlaylist(mainTrack(), true);
         playbar();
@@ -7593,6 +7725,8 @@ function advance(automatic = false, down = false) {
   if (!automatic && advanceMusic(down)) return;
   if (step < steps.length - 1) {
     reveal(1);
+    const timer = timerHere();
+    if (timer && !clock) newClock(timer);
     playbar();
     return;
   }
@@ -7649,7 +7783,10 @@ function perform(e) {
           clearTimeout(tickId);
           clock = null;
           if (syncMusic(mainTrack())) resetPlaylist(mainTrack());
-        } else newClock(item);
+        } else {
+          placeTimerControls(n, item);
+          newClock(item);
+        }
         playbar();
       }
       return;
@@ -7676,6 +7813,12 @@ function perform(e) {
 }
 shell.stage.addEventListener("click", (ev) => {
   if (!present || inkMode === "pen") return;
+  // The normal button dispatcher handles the action. Never also run the
+  // timer's own click action or advance the slide when pressing a control.
+  if (ev.target.closest(".timer-controls, .timer-reset")) {
+    if (ev.detail) ev.target.closest("button")?.blur();
+    return;
+  }
   const e = find(ev.target.closest(".item")?.dataset.assetId);
   if (e?.type === "web") return;
   if (e?.action && e.action !== "none") return perform(e);
@@ -7912,7 +8055,7 @@ function showKeys(ev) {
     return false;
   if (
     (k === "enter" || k === " ") &&
-    ev.target.closest("#show-toggle, #playbar, .timer-reset")
+    ev.target.closest("#show-toggle, #playbar, .timer-controls, .timer-reset")
   )
     return false;
   if ((k === "arrowup" || k === "arrowdown") && activeWeb().length) {
@@ -8419,7 +8562,7 @@ act.fit = () => setZoom(1);
 act.help = () =>
   dialog(
     "快捷键与使用提示",
-    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址。编辑时点击网页输入框可打字，鼠标滚轮可上下浏览。自由调整时，选中网页后拖动「移动」手柄调整位置。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 直接翻到上一页或下一页。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
+    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址。编辑时点击网页输入框可打字，鼠标滚轮可上下浏览。自由调整时，选中网页后拖动「移动」手柄调整位置。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 直接翻到上一页或下一页。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>点击数字可开始、暂停或继续计时，移到数字上可重置。开启「放映时常显控制按钮」后，可直接点击计时和重置按钮。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字或「继续」。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
   );
 function probe(blob, type) {
   return new Promise((resolve) => {

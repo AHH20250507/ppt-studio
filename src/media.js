@@ -549,7 +549,20 @@ function timerDialog(e) {
   const s = d.seconds || 300;
   dialog(
     e ? "编辑计时器" : "添加计时器",
-    `<div class="seg"><label><input type="radio" name="mode" value="down" ${!d.up ? "checked" : ""}>倒计时</label><label><input type="radio" name="mode" value="up" ${d.up ? "checked" : ""}>正计时</label></div><div id="timer-preview" class="countdown-display"></div><div id="time-options"><div class="time-inputs">${["时", "分", "秒"].map((x, i) => `<label><input type="number" required min="0" max="${i === 0 ? 999 : 59}" name="t${i}" value="${[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60][i]}">${x}</label>`).join("")}</div><div class="buttons">${[1, 3, 5, 10].map((n) => btn("quickTime", n + " 分钟", "", "设置时长", "", `data-min="${n}"`)).join("")}</div><label class="switch">最后 10 秒提醒<input type="checkbox" name="warn" ${d.warn ? "checked" : ""}></label></div><div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div><label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label><small>放映时点击数字开始或暂停。移到数字上，点旁边的复位按钮，或按 R 重置。</small><p id="timer-error"></p>`,
+    `<div class="seg"><label><input type="radio" name="mode" value="down" ${!d.up ? "checked" : ""}>倒计时</label><label><input type="radio" name="mode" value="up" ${d.up ? "checked" : ""}>正计时</label></div>
+    <div id="timer-sample">
+      <div id="timer-preview" class="countdown-display"></div>
+      <div id="timer-control-preview" inert hidden>${timerButtons()}</div>
+    </div>
+    <label class="switch">放映时常显控制按钮<input type="checkbox" name="showControls" ${d.showControls ? "checked" : ""}></label>
+    <div id="time-options">
+      <div class="time-inputs">${["时", "分", "秒"].map((x, i) => `<label><input type="number" required min="0" max="${i === 0 ? 999 : 59}" name="t${i}" value="${[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60][i]}">${x}</label>`).join("")}</div>
+      <div class="buttons">${[1, 3, 5, 10].map((n) => btn("quickTime", n + " 分钟", "", "设置时长", "", `data-min="${n}"`)).join("")}</div>
+      <label class="switch">最后 10 秒提醒<input type="checkbox" name="warn" ${d.warn ? "checked" : ""}></label>
+    </div>
+    <div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div>
+    <label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label>
+    <small id="timer-hint"></small><p id="timer-error"></p>`,
     e ? "更新计时器" : "插入",
     (data) => {
       const n = +data.t0 * 3600 + +data.t1 * 60 + +data.t2,
@@ -562,6 +575,7 @@ function timerDialog(e) {
         ...timerProps(up, n || s, d.size),
         shadow: data.shadow,
         warn: !!data.warn,
+        showControls: !!data.showControls,
         color: data.color,
         stroke: !!data.stroke,
       };
@@ -594,7 +608,13 @@ function timerDialog(e) {
       clockText(up ? 0 : +data.t0 * 3600 + +data.t1 * 60 + +data.t2),
     );
     Object.assign(display.style, timerInk(data));
-    display.style.background = lightColor(data.color) ? "#505e73" : "#eef1f6";
+    $("#timer-sample").style.background = lightColor(data.color)
+      ? "#505e73"
+      : "#eef1f6";
+    $("#timer-control-preview").hidden = !data.showControls;
+    $("#timer-hint").textContent = data.showControls
+      ? "放映时可用按钮开始、暂停、继续或重置计时。"
+      : "放映时点击数字开始或暂停，移到数字上可重置。";
   };
   act.quickTime = (el) => {
     f.t0.value = 0;

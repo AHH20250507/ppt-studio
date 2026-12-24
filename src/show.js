@@ -66,23 +66,35 @@ function visibility(e) {
     nodes.get(e.id)?.style.display !== "none"
   );
 }
-// A real button next to the digits, independent of the timer's scale and
-// rotation. Clamp its center to the slide even for an oversized timer.
-function placeTimerReset(n, e) {
-  let button = $(".timer-reset", n);
-  if (!button) {
-    button = document.createElement("button");
-    button.type = "button";
-    button.className = "timer-reset";
-    button.title = "复位计时器 (R)";
-    button.setAttribute("aria-label", "复位计时器");
-    button.innerHTML = icon("rotate", 18);
-    button.onclick = (ev) => {
-      ev.stopPropagation();
-      if (ev.detail) button.blur();
-      toggleClock(true);
-    };
-    n.append(button);
+function timerButtons() {
+  return `<div class="timer-controls" role="group" aria-label="计时控制">${btn("clock", "开始", "play", "开始计时")}${btn("reset", "重置", "rotate", "重置计时器")}</div>`;
+}
+function setTimerState(n, state) {
+  if (n.dataset.timerState === state) return;
+  n.dataset.timerState = state;
+  const button = $(".timer-controls [data-do=clock]", n);
+  if (!button) return;
+  const running = state === "running";
+  const label = running ? "暂停" : state === "paused" ? "继续" : "开始";
+  button.title = label + "计时";
+  button.setAttribute("aria-label", button.title);
+  button.innerHTML = icon(running ? "pause" : "play") + `<span>${label}</span>`;
+}
+// Keep the controls upright and at a fixed screen size, even when the timer
+// is rotated or the presentation is stretched to a different aspect ratio.
+function placeTimerControls(n, e) {
+  let control = $(".timer-controls, .timer-reset", n);
+  if (!control) {
+    if (e.showControls) {
+      n.insertAdjacentHTML("beforeend", timerButtons());
+    } else {
+      n.insertAdjacentHTML(
+        "beforeend",
+        btn("reset", "", "rotate", "复位计时器", "timer-reset"),
+      );
+      n.lastElementChild.title = "复位计时器 (R)";
+    }
+    control = n.lastElementChild;
   }
   const sx = parseFloat(shell.surface.style.width) / D.w;
   const sy = parseFloat(shell.surface.style.height) / D.h;
@@ -90,18 +102,33 @@ function placeTimerReset(n, e) {
   const angle = ((e.rot || 0) * Math.PI) / 180;
   const c = Math.cos(angle),
     s = Math.sin(angle);
-  const side = e.w / 2 + 14 / Math.max(sx, sy);
-  const mx = 22 / sx,
-    my = 22 / sy;
-  const fits = (x, y) => x >= mx && x <= D.w - mx && y >= my && y <= D.h - my;
-  const sign =
-    !fits(e.x + c * side, e.y + s * side) &&
-    fits(e.x - c * side, e.y - s * side)
-      ? -1
-      : 1;
-  const dx = clamp(e.x + sign * c * side, mx, D.w - mx) - e.x;
-  const dy = clamp(e.y + sign * s * side, my, D.h - my) - e.y;
-  Object.assign(button.style, {
+  let dx, dy;
+  if (e.showControls) {
+    // Prefer below the rotated digits, then above, then the roomier edge.
+    const mx = (control.offsetWidth / 2 + 8) / sx;
+    const my = (control.offsetHeight / 2 + 8) / sy;
+    const offset = (Math.abs(e.w * s) + Math.abs(e.h * c)) / 2 + my;
+    const above =
+      e.y + offset > D.h - my && (e.y - offset >= my || e.y > D.h / 2);
+    const y = clamp(e.y + (above ? -offset : offset), my, D.h - my);
+    // Leave the bottom-right show menu accessible on edge-aligned timers.
+    const right = (D.h - y - my) * sy < 52 ? 52 / sx : 0;
+    dx = clamp(e.x, mx, D.w - mx - right) - e.x;
+    dy = y - e.y;
+  } else {
+    const side = e.w / 2 + 14 / Math.max(sx, sy);
+    const mx = 22 / sx,
+      my = 22 / sy;
+    const fits = (x, y) => x >= mx && x <= D.w - mx && y >= my && y <= D.h - my;
+    const sign =
+      !fits(e.x + c * side, e.y + s * side) &&
+      fits(e.x - c * side, e.y - s * side)
+        ? -1
+        : 1;
+    dx = clamp(e.x + sign * c * side, mx, D.w - mx) - e.x;
+    dy = clamp(e.y + sign * s * side, my, D.h - my) - e.y;
+  }
+  Object.assign(control.style, {
     left: e.w / 2 + dx * c + dy * s + "px",
     top: e.h / 2 + dy * c - dx * s + "px",
     transform: `translate(-50%, -50%) rotate(${-angle}rad) scale(${1 / sx}, ${1 / sy})`,
@@ -144,7 +171,7 @@ function paintClock(e) {
   if (e.up)
     n.firstElementChild.style.fontSize =
       s >= 3600 ? Math.min(e.size, D.w / 4.7) + "px" : "";
-  n.dataset.timerState = clock.state;
+  setTimerState(n, clock.state);
   n.classList.toggle("warn", !!e.warn && !e.up && s <= 10 && s > 0);
   n.classList.toggle(
     "pulse-clock",
@@ -154,7 +181,7 @@ function paintClock(e) {
     if (!e.up && left <= 0) {
       clock.state = "done";
       clock.value = e.seconds * 1000;
-      n.dataset.timerState = "done";
+      setTimerState(n, "done");
       if (syncMusic(mainTrack())) {
         resetPlaylist(mainTrack(), true);
         playbar();
@@ -331,6 +358,8 @@ function advance(automatic = false, down = false) {
   if (!automatic && advanceMusic(down)) return;
   if (step < steps.length - 1) {
     reveal(1);
+    const timer = timerHere();
+    if (timer && !clock) newClock(timer);
     playbar();
     return;
   }
@@ -387,7 +416,10 @@ function perform(e) {
           clearTimeout(tickId);
           clock = null;
           if (syncMusic(mainTrack())) resetPlaylist(mainTrack());
-        } else newClock(item);
+        } else {
+          placeTimerControls(n, item);
+          newClock(item);
+        }
         playbar();
       }
       return;
@@ -414,6 +446,12 @@ function perform(e) {
 }
 shell.stage.addEventListener("click", (ev) => {
   if (!present || inkMode === "pen") return;
+  // The normal button dispatcher handles the action. Never also run the
+  // timer's own click action or advance the slide when pressing a control.
+  if (ev.target.closest(".timer-controls, .timer-reset")) {
+    if (ev.detail) ev.target.closest("button")?.blur();
+    return;
+  }
   const e = find(ev.target.closest(".item")?.dataset.assetId);
   if (e?.type === "web") return;
   if (e?.action && e.action !== "none") return perform(e);
@@ -650,7 +688,7 @@ function showKeys(ev) {
     return false;
   if (
     (k === "enter" || k === " ") &&
-    ev.target.closest("#show-toggle, #playbar, .timer-reset")
+    ev.target.closest("#show-toggle, #playbar, .timer-controls, .timer-reset")
   )
     return false;
   if ((k === "arrowup" || k === "arrowdown") && activeWeb().length) {

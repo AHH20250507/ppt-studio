@@ -960,7 +960,7 @@ video.item:not(.interacting)::-webkit-media-controls {
   line-height: 1.6;
 }
 #inspector button:not(.square, .on),
-.content button:not(.square, .on, .primary) {
+.content button:not(.square, .on, .primary, .timer-controls button) {
   background: #f2f3f6;
 }
 #inspector button:not(.square):hover,
@@ -1337,10 +1337,94 @@ dialog.wide {
   font-weight: 600;
   box-shadow: 0 1px 4px #0002;
 }
-#timer-preview {
-  font-size: clamp(42px, 10vw, 61px);
+#timer-sample {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
   border-radius: 13px;
   height: 124px;
+}
+#timer-preview {
+  font-size: clamp(38px, 10vw, 59px);
+  cursor: default;
+}
+#timer-control-preview {
+  zoom: 0.8;
+}
+.timer-controls {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 28px;
+  background: #fafbfeef;
+  box-shadow:
+    0 0 0 1px #162a4514,
+    0 3px 10px #1028451a;
+  backdrop-filter: blur(14px);
+  color: #283444;
+  font:
+    500 14px/1 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    "Microsoft YaHei UI",
+    sans-serif;
+  letter-spacing: normal;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  cursor: default;
+}
+.countdown-timer > .timer-controls {
+  position: absolute;
+  z-index: 1;
+}
+.timer-controls button {
+  width: 80px;
+  height: 38px;
+  padding: 0;
+  border-radius: 22px;
+  touch-action: manipulation;
+}
+.timer-controls button:first-child {
+  color: white;
+  background: #0869dc;
+}
+.timer-controls button:first-child:hover {
+  background: #005bc5;
+}
+.timer-controls button:active {
+  filter: brightness(0.9);
+}
+.timer-controls button:focus-visible {
+  outline: 2px solid #0056c7;
+}
+.timer-controls svg {
+  width: 16px;
+  height: 16px;
+}
+.countdown-timer[data-timer-state="running"]
+  .timer-controls
+  button:first-child
+  svg {
+  stroke-width: 3.5;
+}
+@media (max-height: 720px) {
+  .content:has(#timer-sample) {
+    gap: clamp(7px, 5dvh - 23px, 10px);
+    padding-block: 4px 12px;
+  }
+  #timer-sample {
+    height: 105px;
+    gap: 4px;
+  }
+  #timer-preview {
+    font-size: min(10vw, 50px);
+  }
+  #time-options .buttons {
+    margin-block: 9px 12px;
+  }
 }
 .time-inputs {
   display: flex;

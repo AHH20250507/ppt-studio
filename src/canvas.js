@@ -203,8 +203,8 @@ function styleNode(n, e, doc = D, mini = false) {
     span.style.fontSize = "";
     setDigits(span, clockText(e.up ? 0 : e.seconds));
     if (!mini) {
-      if (present) placeTimerReset(n, e);
-      else $(".timer-reset", n)?.remove();
+      if (present) placeTimerControls(n, e);
+      else $(".timer-reset, .timer-controls", n)?.remove();
     }
     s.fontSize = e.size + "px";
     Object.assign(s, timerInk(e));
@@ -422,7 +422,7 @@ function layout() {
   if (present) {
     resizeInk();
     for (const n of nodes.values())
-      if (n.model.type === "timer") placeTimerReset(n, n.model);
+      if (n.model.type === "timer") placeTimerControls(n, n.model);
   }
 }
 function bounds(items) {
