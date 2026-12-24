@@ -58,7 +58,12 @@ const sounds = new Map(),
   showVolumes = new Map();
 const trackVolume = (t) =>
   clamp(showVolumes.get(t.page) ?? t.volume ?? 100, 0, 100);
-const syncMusic = (t) => t && musicMode(t) === "timer" && hasTimer(pg());
+function syncMusic(t) {
+  const policy = groupPlayback(t);
+  return policy
+    ? policy !== "independent"
+    : t && musicMode(t) === "timer" && hasTimer(pg());
+}
 const clickMusic = (t) => t && ["click", "steps"].includes(musicMode(t));
 function musicHere() {
   return D.tracks.filter(
@@ -153,6 +158,7 @@ function finishMusic(t) {
 function pagesOnEnd(t) {
   return (
     t?.scope === "page" &&
+    !groupPlayback(t) &&
     t.nextOnEnd &&
     !t.loop &&
     ["auto", "click"].includes(musicMode(t))
@@ -178,7 +184,10 @@ function playSound(t) {
     sounds.set(t.page, o);
     el.muted = silenced;
     el.volume = t.fade ? 0 : volume(o);
-    const sequence = t.more?.length && (t.sequence || t.nextOnEnd);
+    const sequence =
+      groupPlayback(t) !== "rotate" &&
+      t.more?.length &&
+      (t.sequence || t.nextOnEnd);
     el.loop = !!t.loop && !sequence && !song.offset;
     if (song.offset > 0) {
       el.currentTime = song.offset;
@@ -225,14 +234,15 @@ function enterAudio(newPage = true) {
   for (const k of songPositions.keys())
     if (!keep.has(k)) songPositions.delete(k);
   for (const t of list) {
-    if (
-      sounds.has(t.page) ||
-      finishedMusic.has(t.page) ||
-      syncMusic(t) ||
-      musicMode(t) === "manual"
-    )
+    if (sounds.has(t.page) || finishedMusic.has(t.page)) continue;
+    const policy = groupPlayback(t);
+    if (policy) {
+      if (policy === "independent" && !(t.groupManual ?? t.mode === "manual"))
+        playSound(t);
       continue;
-    if (!clickMusic(t) || auto) playSound(t);
+    }
+    if (!syncMusic(t) && musicMode(t) !== "manual" && (!clickMusic(t) || auto))
+      playSound(t);
   }
   duck();
 }

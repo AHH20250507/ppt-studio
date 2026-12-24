@@ -421,6 +421,7 @@ function layout() {
   drawHandles();
   if (present) {
     resizeInk();
+    placeGroupBoard();
     for (const n of nodes.values())
       if (n.model.type === "timer") placeTimerControls(n, n.model);
   }

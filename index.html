@@ -1409,6 +1409,25 @@ dialog.wide {
   text-align: right;
   font-size: 12px;
 }
+.timer-switches {
+  gap: 18px;
+}
+.timer-group-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.timer-group-options label {
+  gap: 8px;
+}
+.timer-group-options select {
+  max-width: none;
+  width: auto;
+}
+.timer-group-options small {
+  flex: 1 0 170px;
+}
 #timer-sample {
   display: grid;
   justify-items: center;
@@ -1514,6 +1533,100 @@ dialog.wide {
   #time-options .buttons {
     margin-block: 9px 12px;
   }
+  .content:has([name="showGroups"]:checked) #timer-sample {
+    height: 94px;
+  }
+}
+#group-board {
+  position: absolute;
+  z-index: 4;
+  width: min(clamp(224px, 18vw, 324px), 100% - 32px);
+  max-height: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: #fcfdffef;
+  color: #1d293b;
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 1px #15294414,
+    0 5px 20px #14203314;
+  backdrop-filter: blur(18px);
+  font-size: clamp(15px, 1.15vw, 21px);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.group-head,
+.group-list > div {
+  display: flex;
+  align-items: center;
+}
+.group-head {
+  cursor: grab;
+  touch-action: none;
+  gap: 4px;
+  color: #667284;
+}
+.group-head:active {
+  cursor: grabbing;
+}
+.group-head b {
+  flex: 1;
+  color: #243246;
+}
+.group-list {
+  overflow: auto;
+  max-height: 56dvh;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.group-list:empty {
+  display: none;
+}
+.group-list > div {
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid #15294410;
+  padding: 0.48em 0.35em;
+  white-space: nowrap;
+}
+.group-list span {
+  color: #526073;
+  font-size: 0.94em;
+}
+.group-list b {
+  font-size: 1.15em;
+  letter-spacing: 0.015em;
+}
+.group-list > :last-child b {
+  color: #0368ce;
+}
+.group-hint {
+  text-align: center;
+  color: #536378;
+  font-size: max(12px, 0.73em);
+}
+#group-board .primary {
+  min-height: 2.45em;
+  border-radius: 12px;
+  font-size: 0.94em;
+  touch-action: manipulation;
+}
+#group-board .primary:disabled {
+  color: #576579;
+  background: #e8edf4;
+  opacity: 1;
+  box-shadow: none;
+}
+#group-text {
+  height: auto;
+  max-height: 38dvh;
+  resize: none;
+  padding: 12px 16px;
+  font-size: 16px;
+  line-height: 1.9;
+  font-variant-numeric: tabular-nums;
 }
 .time-inputs {
   display: flex;
@@ -4067,6 +4180,7 @@ function layout() {
   drawHandles();
   if (present) {
     resizeInk();
+    placeGroupBoard();
     for (const n of nodes.values())
       if (n.model.type === "timer") placeTimerControls(n, n.model);
   }
@@ -4709,6 +4823,23 @@ function inspector() {
           ) +
             check("放映时常显控制按钮", "showControls", e.showControls) +
             (e.showControls ? btn("editTimerColors", "按钮配色", "tool") : "") +
+            check("分组记录 · ↓ 启停", "showGroups", e.showGroups) +
+            (e.showGroups
+              ? field(
+                  "本页音乐",
+                  "groupMusic",
+                  groupMusicMode(e),
+                  groupMusicModes,
+                )
+              : "") +
+            (groupTimes(e).length
+              ? btn(
+                  "manageGroups",
+                  `查看记录 · ${groupTimes(e).length} 组`,
+                  "pages",
+                  "管理分组记录",
+                )
+              : "") +
             num("字号", "size", e.size, 8, 2500) +
             color("数字颜色", "color", e.color) +
             field("阴影", "shadow", e.shadow, shadows),
@@ -4824,6 +4955,7 @@ function applyField(el, done) {
       [
         "bgType",
         "showControls",
+        "showGroups",
         "fill",
         "action",
         "outline",
@@ -5010,6 +5142,7 @@ shell.container.addEventListener("input", (ev) => {
   if (!editing) return;
   const e = find(editing);
   if (!e) return;
+  delete e.groupSource;
   e.text = ev.target.innerText.replace(/\r/g, "");
   fitText(e);
   styleNode(ev.target, e);
@@ -5068,6 +5201,8 @@ function copies(items, offset = 0) {
   const groups = new Map();
   return clone(items).map((e) => {
     e.id = map.get(e.id);
+    if (e.type === "timer") delete e.groupTimes;
+    delete e.groupSource;
     if (e.group) {
       if (!groups.has(e.group)) groups.set(e.group, uid());
       e.group = groups.get(e.group);
@@ -6438,8 +6573,11 @@ function timerDialog(e, editingColors = false) {
       <label class="switch">最后 10 秒提醒<input type="checkbox" name="warn" ${d.warn ? "checked" : ""}></label>
     </div>
     <div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div>
-    <label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label>
-    <small id="timer-hint"></small></div><p id="timer-error"></p>`,
+    <div class="pair timer-switches">
+      <label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label>
+      <label class="switch" title="放映时显示分组记录，按 G 记录用时并复位">分组记录<input name="showGroups" type="checkbox" ${d.showGroups ? "checked" : ""}></label>
+    </div>
+    <div class="timer-group-options"><label hidden>本页音乐<select name="groupMusic">${opts(groupMusicModes, groupMusicMode(e))}</select></label><small id="timer-hint"></small></div></div><p id="timer-error"></p>`,
     e ? "更新计时器" : "插入",
     (data) => {
       const n = +data.t0 * 3600 + +data.t1 * 60 + +data.t2,
@@ -6455,6 +6593,8 @@ function timerDialog(e, editingColors = false) {
         shadow: data.shadow,
         warn: !!data.warn,
         showControls: !!data.showControls,
+        showGroups: !!data.showGroups,
+        groupMusic: data.showGroups ? data.groupMusic : e?.groupMusic,
         controlColors: timerColors(data),
         color: data.color,
         stroke: !!data.stroke,
@@ -6536,9 +6676,12 @@ function timerDialog(e, editingColors = false) {
           ? "#505e73"
           : "#eef1f6";
     $("#timer-control-preview").hidden = !data.showControls;
-    $("#timer-hint").textContent = data.showControls
-      ? "放映时可用按钮开始、暂停、继续或重置计时。"
-      : "放映时点击数字开始或暂停，移到数字上可重置。";
+    f.groupMusic.closest("label").hidden = !data.showGroups;
+    $("#timer-hint").textContent = data.showGroups
+      ? "↓ 开始，再按停表记录。→ 下一步。"
+      : data.showControls
+        ? "放映时可用按钮开始、暂停、继续或重置计时。"
+        : "放映时点击数字开始或暂停，移到数字上可重置。";
   };
   act.quickTime = (el) => {
     f.t0.value = 0;
@@ -6819,7 +6962,12 @@ const sounds = new Map(),
   showVolumes = new Map();
 const trackVolume = (t) =>
   clamp(showVolumes.get(t.page) ?? t.volume ?? 100, 0, 100);
-const syncMusic = (t) => t && musicMode(t) === "timer" && hasTimer(pg());
+function syncMusic(t) {
+  const policy = groupPlayback(t);
+  return policy
+    ? policy !== "independent"
+    : t && musicMode(t) === "timer" && hasTimer(pg());
+}
 const clickMusic = (t) => t && ["click", "steps"].includes(musicMode(t));
 function musicHere() {
   return D.tracks.filter(
@@ -6914,6 +7062,7 @@ function finishMusic(t) {
 function pagesOnEnd(t) {
   return (
     t?.scope === "page" &&
+    !groupPlayback(t) &&
     t.nextOnEnd &&
     !t.loop &&
     ["auto", "click"].includes(musicMode(t))
@@ -6939,7 +7088,10 @@ function playSound(t) {
     sounds.set(t.page, o);
     el.muted = silenced;
     el.volume = t.fade ? 0 : volume(o);
-    const sequence = t.more?.length && (t.sequence || t.nextOnEnd);
+    const sequence =
+      groupPlayback(t) !== "rotate" &&
+      t.more?.length &&
+      (t.sequence || t.nextOnEnd);
     el.loop = !!t.loop && !sequence && !song.offset;
     if (song.offset > 0) {
       el.currentTime = song.offset;
@@ -6986,14 +7138,15 @@ function enterAudio(newPage = true) {
   for (const k of songPositions.keys())
     if (!keep.has(k)) songPositions.delete(k);
   for (const t of list) {
-    if (
-      sounds.has(t.page) ||
-      finishedMusic.has(t.page) ||
-      syncMusic(t) ||
-      musicMode(t) === "manual"
-    )
+    if (sounds.has(t.page) || finishedMusic.has(t.page)) continue;
+    const policy = groupPlayback(t);
+    if (policy) {
+      if (policy === "independent" && !(t.groupManual ?? t.mode === "manual"))
+        playSound(t);
       continue;
-    if (!clickMusic(t) || auto) playSound(t);
+    }
+    if (!syncMusic(t) && musicMode(t) !== "manual" && (!clickMusic(t) || auto))
+      playSound(t);
   }
   duck();
 }
@@ -7095,6 +7248,7 @@ function musicDialog(t) {
       <label>播放范围<select name="scope">${opts({ page: "仅当前页", range: "从当前页持续到…", global: "全局背景音乐" }, t.scope)}</select></label>
       <label>结束页<select name="to">${opts(Object.fromEntries(D.pages.slice(idx).map((p, i) => [p.id, pageTitle(p, i + idx)])), t.to || D.pages.at(-1).id)}</select></label>
       <div class="music-mode"><label>播放方式<select name="mode" aria-describedby="music-hint"></select></label><small id="music-hint" aria-live="polite"></small></div>
+      ${groupTimer() ? `<label class="switch" hidden>仅手动开始音乐<input type="checkbox" name="groupManual" ${(t.groupManual ?? t.mode === "manual") ? "checked" : ""}></label>` : ""}
       <label>自然播完后<select name="ending"></select></label>
       <div class="music-levels"><label>音量 %<input name="volume" type="number" min="0" max="100" step="0.1" required value="${+t.volume || 0}"></label><label>淡入淡出 / 秒<input name="fade" type="number" min="0" max="15" step="0.1" required value="${+t.fade || 0}"></label></div>
       ${switches.map(([k, l]) => `<label class="switch">${l}<input type="checkbox" name="${k}" ${(t[k] ?? (k === "duckMusic" && t.scope === "page")) ? "checked" : ""}></label>`).join("")}
@@ -7113,20 +7267,33 @@ act.music = () => {
       stopAfter: stopAfter ?? (stopOnDown ? true : undefined),
     }),
   );
+  const timer = groupTimer();
   let selected = 0,
     dispose;
   dialog("音乐设置", musicDialog(t), "保存", (d) => {
     songs[selected].offset = +d.offset;
     const multi = songs.length > 1;
+    const grouped = timer && d.scope === "page";
+    if (grouped) {
+      timer.groupMusic = d.mode;
+      t.groupManual = !!d.groupManual;
+    }
+    // Keep the ordinary slide trigger and its shortcuts when editing
+    // a round-based list. They become active again if groups are disabled.
+    const trigger = grouped
+      ? t.scope === "page"
+        ? musicMode(t)
+        : "auto"
+      : d.mode;
     Object.assign(t, songs[0], {
       more: multi ? songs.slice(1) : undefined,
       stopAfter: multi ? songs[0].stopAfter : undefined,
       scope: d.scope,
       to: d.scope === "range" ? d.to : undefined,
-      mode: d.mode,
+      mode: trigger,
       stopOnDown:
-        !multi && d.scope === "page" && d.mode === "auto" && !!d.stopOnDown,
-      sync: d.mode === "timer",
+        !multi && d.scope === "page" && trigger === "auto" && !!d.stopOnDown,
+      sync: trigger === "timer",
       nextOnEnd: d.ending === "next",
       sequence: multi && ["sequence", "repeat", "next"].includes(d.ending),
       loop: ["loop", "repeat"].includes(d.ending),
@@ -7141,7 +7308,11 @@ act.music = () => {
   const fields = form.elements;
   const { scope, to, stopOnDown, duckMusic, ending, mode, offset } = fields;
   const list = $("#songs", form);
-  let localMode = t.scope === "page" ? musicMode(t) : "auto";
+  let localMode = timer
+    ? groupMusicMode(timer, t)
+    : t.scope === "page"
+      ? musicMode(t)
+      : "auto";
   let sharedMode = t.scope !== "page" ? musicMode(t) : "auto";
   const initialEnd = t.nextOnEnd
     ? "next"
@@ -7168,7 +7339,7 @@ act.music = () => {
   }
   function renderSongs() {
     const multi = songs.length > 1;
-    const cues = multi && scope.value === "page";
+    const cues = multi && scope.value === "page" && !timer;
     $("#song-count", form).textContent = songs.length + " 首";
     const help = $("#song-help", form);
     help.hidden = !multi;
@@ -7214,26 +7385,43 @@ act.music = () => {
     const local = scope.value === "page";
     const multi = songs.length > 1;
     const trigger = mode.value;
+    const grouped = local && timer;
+    if (timer)
+      fields.groupManual.closest("label").hidden =
+        !grouped || trigger !== "independent";
     to.closest("label").hidden = scope.value !== "range";
     stopOnDown.closest("label").hidden = multi || !local || trigger !== "auto";
     duckMusic.closest("label").hidden = local;
     const allowNext = local && ["auto", "click"].includes(trigger);
     const endings = {
       loop: multi ? "单曲循环" : "循环播放",
-      stay: multi && local ? "等待下一次 ↓" : local ? "停在本页" : "停止播放",
-      ...(multi
+      stay: grouped
+        ? "停止音乐，计时不变"
+        : multi && local
+          ? "等待下一次 ↓"
+          : local
+            ? "停在本页"
+            : "停止播放",
+      ...(multi && trigger !== "rotate"
         ? { sequence: "顺序播放，末首后停止", repeat: "列表循环" }
         : {}),
       next: multi ? "顺序播放，末首后翻页" : "自动翻页",
     };
     let end = ending.value || initialEnd;
-    if (!multi && end === "repeat") end = "loop";
+    if ((!multi || trigger === "rotate") && end === "repeat") end = "loop";
     if (!Object.hasOwn(endings, end)) end = "stay";
-    if (!allowNext && end === "next") end = multi ? "sequence" : "stay";
+    if (!allowNext && end === "next")
+      end = multi && trigger !== "rotate" ? "sequence" : "stay";
     ending.innerHTML = opts(endings, end);
     const nextOption = ending.querySelector("[value=next]");
     nextOption.hidden = nextOption.disabled = !allowNext;
     const hints = {
+      independent:
+        "分组计时：默认进页即播，↓ 只控制计时。可改为从「···」手动播放。",
+      sync: "分组计时：按 ↓ 同时开始，再按停表、记录并停歌。每组从第一首开始。",
+      rotate: multi
+        ? "分组计时：每组按顺序播放一首，末首后从头轮换。重置不跳歌。"
+        : "每组随计时播放。添加更多音乐后，按组轮换曲目。",
       auto: !local
         ? scope.value === "global"
           ? "从任意页开始放映都会播放，翻页不中断。"
@@ -7256,13 +7444,21 @@ act.music = () => {
     };
     $("#music-hint", form).textContent =
       hints[trigger] +
-      (multi && !local ? "用「···」切歌，↓ 照常推进演示。" : "");
+      (!local && timer
+        ? "背景音乐不跟随分组计时。"
+        : multi && !local
+          ? "用「···」切歌，↓ 照常推进演示。"
+          : "");
     renderSongs();
   }
   function setScope() {
     const local = scope.value === "page";
     mode.innerHTML = opts(
-      local ? musicModes : { auto: "自动播放", manual: musicModes.manual },
+      local
+        ? timer
+          ? groupMusicModes
+          : musicModes
+        : { auto: "自动播放", manual: musicModes.manual },
       local ? localMode : sharedMode,
     );
     updateOptions();
@@ -7680,6 +7876,7 @@ function timerButtons() {
 function setTimerState(n, state) {
   if (n.dataset.timerState === state) return;
   n.dataset.timerState = state;
+  syncGroupButton();
   const button = $(".timer-controls [data-do=clock]", n);
   if (!button) return;
   const running = state === "running";
@@ -7805,7 +8002,11 @@ function paintClock(e) {
 function toggleClock(reset = false) {
   const e = timerHere();
   if (!e) return;
-  if (!clock || clock.id !== e.id || clock.state === "done") newClock(e);
+  if (
+    !reset &&
+    (!clock || clock.id !== e.id || ["done", "recorded"].includes(clock.state))
+  )
+    newClock(e);
   const t = mainTrack();
   clearTimeout(tickId);
   if (reset) {
@@ -7822,6 +8023,14 @@ function toggleClock(reset = false) {
       playbar();
     }
   } else {
+    const policy = groupPlayback(t);
+    if (clock.state === "ready" && (policy === "rotate" || policy === "sync")) {
+      // Choose by saved result count: retries, resets and undo do not
+      // accidentally skip a song. Resuming keeps the exact audio position.
+      resetPlaylist(t);
+      if (policy === "rotate")
+        songPositions.set(t.page, groupTimes(e).length % songsOf(t).length);
+    }
     clock.start = performance.now();
     clock.state = "running";
     if (syncMusic(t) && !finishedMusic.has(t.page)) playSound(t);
@@ -7871,6 +8080,7 @@ function reveal(dir) {
           n.style.visibility = "hidden";
           if (e.type === "video") n.pause();
           if (e.type === "web") n.replaceChildren();
+          if (e.type === "timer") refreshGroupBoard();
         };
     }
     if (e.type === "video") {
@@ -7878,6 +8088,7 @@ function reveal(dir) {
       else if (!dir || old === "hidden") enterVideo(e);
     }
   }
+  refreshGroupBoard();
 }
 function locate(i, dir) {
   for (let k = i; k >= 0 && k < D.pages.length; k += dir)
@@ -7964,7 +8175,8 @@ function goShow(k, remember = true, starting = false) {
 }
 function advance(automatic = false, down = false) {
   if (!present) return navigate(idx + 1);
-  if (!automatic && advanceMusic(down)) return;
+  const grouped = groupKeys();
+  if (!automatic && !grouped && advanceMusic(down)) return;
   if (step < steps.length - 1) {
     reveal(1);
     const timer = timerHere();
@@ -7979,6 +8191,7 @@ function advance(automatic = false, down = false) {
     return;
   }
   if (
+    (!grouped || automatic) &&
     timerHere() &&
     (!clock || clock.state === "ready" || clock.state === "running")
   ) {
@@ -8029,6 +8242,7 @@ function perform(e) {
           placeTimerControls(n, item);
           newClock(item);
         }
+        refreshGroupBoard();
         playbar();
       }
       return;
@@ -8057,7 +8271,7 @@ shell.stage.addEventListener("click", (ev) => {
   if (!present || inkMode === "pen") return;
   // The normal button dispatcher handles the action. Never also run the
   // timer's own click action or advance the slide when pressing a control.
-  if (ev.target.closest(".timer-controls, .timer-reset")) {
+  if (ev.target.closest(".timer-controls, .timer-reset, #group-board")) {
     if (ev.detail) ev.target.closest("button")?.blur();
     return;
   }
@@ -8100,6 +8314,8 @@ function exitShow() {
   stopMedia();
   silenced = false;
   auto = repeat = present = false;
+  groupViews = new WeakMap();
+  refreshGroupBoard();
   setShowTools(false);
   setInk("");
   clearInk();
@@ -8188,7 +8404,13 @@ function playbar() {
     showMusicControls() +
     (k
       ? btn("clock", "开始 / 暂停", "timer", "开始或暂停计时") +
-        btn("reset", "重置计时", "rotate", "重置计时器")
+        btn("reset", "重置计时", "rotate", "重置计时器") +
+        btn("recordGroup", "记一组 G", "check", "记录本组并复位 (G)") +
+        btn(
+          "toggleGroups",
+          groupBoard.hidden ? "分组记录" : "收起记录",
+          "pages",
+        )
       : "") +
     btn(
       "laser",
@@ -8297,9 +8519,20 @@ function showKeys(ev) {
     return false;
   if (
     (k === "enter" || k === " ") &&
-    ev.target.closest("#show-toggle, #playbar, .timer-controls, .timer-reset")
+    ev.target.closest(
+      "#show-toggle, #playbar, .timer-controls, .timer-reset, #group-board button",
+    )
   )
     return false;
+  // A group timer explicitly reserves ↓, even on slides with playlists,
+  // animations or a web page. → and the show menu still advance normally.
+  if (k === "arrowdown" || k === "pagedown") {
+    const timer = timerHere();
+    if (groupKeys(timer)) {
+      if (!ev.repeat) stepGroup(timer);
+      return true;
+    }
+  }
   if ((k === "arrowup" || k === "arrowdown") && activeWeb().length) {
     if (!ev.repeat) {
       if (k === "arrowup") goShow(locate(idx - 1, -1));
@@ -8343,6 +8576,7 @@ function showKeys(ev) {
     w: "white",
     m: "mute",
     r: "reset",
+    g: "recordGroup",
     l: "laser",
     p: "pen",
     e: "erase",
@@ -8361,6 +8595,297 @@ function showKeys(ev) {
 }
 act.first = () => goShow(locate(0, 1));
 act.last = () => goShow(locate(D.pages.length - 1, -1));
+
+// Keep the per-round policy on the timer. Music may be added before or
+// after the timer, and switching off groups restores normal playlist cues.
+const groupMusicModes = {
+  independent: "独立播放",
+  sync: "同步启停",
+  rotate: "每组换歌",
+};
+function groupTimer() {
+  return pg().items.find(
+    (e) => e.type === "timer" && e.showGroups && !e.hidden,
+  );
+}
+function groupMusicMode(e, t = mainTrack()) {
+  if (Object.hasOwn(groupMusicModes, e?.groupMusic)) return e.groupMusic;
+  return t?.scope === "page" && musicMode(t) !== "timer"
+    ? "independent"
+    : "sync";
+}
+function groupPlayback(t) {
+  if (t?.scope !== "page" || t.page !== pg().id) return "";
+  const e = groupTimer();
+  return e ? groupMusicMode(e, t) : "";
+}
+// Each timer owns its results. The open panel and its screen position belong
+// only to the current presentation, not to the slide or its undo history.
+let groupViews = new WeakMap();
+const groupBoard = document.createElement("div");
+groupBoard.id = "group-board";
+groupBoard.hidden = true;
+shell.surface.append(groupBoard);
+function groupTimes(e) {
+  return Array.isArray(e?.groupTimes)
+    ? e.groupTimes.filter((n) => Number.isSafeInteger(n) && n >= 0)
+    : [];
+}
+function groupTime(ms) {
+  const cs = Math.round(ms / 10);
+  return (
+    clockText(Math.floor(cs / 100)) + "." + String(cs % 100).padStart(2, "0")
+  );
+}
+function groupLines(times) {
+  return times.map((ms, i) => `第 ${i + 1} 组　${groupTime(ms)}`);
+}
+function groupView(e) {
+  if (!groupViews.has(e)) {
+    const written = pg().items.some(
+      (item) => item.groupSource === e.id && !item.hidden,
+    );
+    groupViews.set(e, { open: !!e.showGroups && !written });
+  }
+  return groupViews.get(e);
+}
+function groupKeys(e = timerHere()) {
+  return !!e && (e.showGroups || groupView(e).open);
+}
+function stepGroup(e) {
+  setShowTools(false);
+  if (auto) act.autoPlay();
+  if (
+    !clock ||
+    clock.id !== e.id ||
+    ["ready", "recorded"].includes(clock.state)
+  ) {
+    toggleClock();
+  } else recordGroup(true);
+}
+function placeGroupBoard() {
+  if (!present || groupBoard.hidden) return;
+  const e = timerHere();
+  if (!e) return;
+  const view = groupView(e);
+  const dx = Math.max(
+    0,
+    shell.surface.clientWidth - groupBoard.offsetWidth - 32,
+  );
+  const dy = Math.max(
+    0,
+    shell.surface.clientHeight - groupBoard.offsetHeight - 32,
+  );
+  const move = (x, y) => {
+    groupBoard.style.left = 16 + x * dx + "px";
+    groupBoard.style.top = 16 + y * dy + "px";
+  };
+  // Keep the latest result visible after a change of screen size.
+  const list = $(".group-list", groupBoard);
+  list.scrollTop = list.scrollHeight;
+  // On later rounds, leave an already written result visible. An explicit
+  // drag always takes priority over the initial corner choice.
+  const snapshot = pg().items.find(
+    (item) => item.groupSource === e.id && visibility(item),
+  );
+  const right = e.x <= D.w / 2;
+  const below =
+    snapshot &&
+    snapshot.y < D.h / 2 &&
+    (right ? snapshot.x > D.w / 2 : snapshot.x <= D.w / 2);
+  move(view.x ?? Number(right), view.y ?? (below ? 1 : 0));
+  const handle = $(".group-head", groupBoard);
+  handle.onpointerdown = (ev) => {
+    if (!ev.isPrimary || ev.button !== 0 || ev.target.closest("button")) return;
+    const left = groupBoard.offsetLeft - 16,
+      top = groupBoard.offsetTop - 16;
+    handle.setPointerCapture(ev.pointerId);
+    handle.onpointermove = (p) => {
+      if (p.pointerId !== ev.pointerId) return;
+      view.x = clamp((left + p.clientX - ev.clientX) / (dx || 1), 0, 1);
+      view.y = clamp((top + p.clientY - ev.clientY) / (dy || 1), 0, 1);
+      move(view.x, view.y);
+    };
+    handle.onlostpointercapture = () => (handle.onpointermove = null);
+  };
+}
+function syncGroupButton() {
+  const b = $('[data-do="recordGroup"]', groupBoard);
+  if (!b) return;
+  b.disabled = !clock || clock.state === "ready" || clock.state === "recorded";
+  const hint = $(".group-hint", groupBoard);
+  hint.textContent =
+    clock?.state === "recorded"
+      ? "↓ 开始下一组 · R 重置"
+      : b.disabled
+        ? "↓ 开始计时 · → 下一步"
+        : "↓ 停表并记录 · G 记录并复位";
+}
+function refreshGroupBoard() {
+  const e = present && timerHere();
+  groupBoard.hidden = !e || !groupView(e).open;
+  if (groupBoard.hidden) {
+    groupBoard.replaceChildren();
+    return;
+  }
+  const times = groupTimes(e);
+  groupBoard.innerHTML = `
+    <div class="group-head" title="拖动调整位置">${icon("grip", 16)}<b>分组用时</b>
+      ${times.length ? ib("manageGroups", "more", "管理分组记录") : ""}${ib("toggleGroups", "close", "收起分组记录")}
+    </div>
+    <div class="group-list" role="list" aria-label="分组用时">${times.map((ms, i) => `<div role="listitem"><span>第 ${i + 1} 组</span><b>${groupTime(ms)}</b></div>`).join("")}</div>
+    ${btn("recordGroup", `记录第 ${times.length + 1} 组`, "check", "记录本组并复位 (G)", "primary")}
+    <small class="group-hint"></small>`;
+  syncGroupButton();
+  placeGroupBoard();
+}
+act.toggleGroups = () => {
+  const e = timerHere();
+  if (!e) return;
+  setShowTools(false);
+  const view = groupView(e);
+  view.open = !view.open;
+  refreshGroupBoard();
+};
+function saveGroupChange() {
+  // Avoid a full render: it would reset the clock display, animation steps
+  // or video players. A view-only HTML keeps changes in memory only.
+  if (!viewer) commit("", !present);
+  if (present) refreshGroupBoard();
+}
+act.recordGroup = () => recordGroup(false);
+function recordGroup(hold) {
+  const e = present && timerHere();
+  if (!e) return;
+  setShowTools(false);
+  groupView(e).open = true;
+  if (!clock || clock.id !== e.id || clock.state === "ready") {
+    refreshGroupBoard();
+    return toast("请先开始计时");
+  }
+  if (clock.state === "recorded") {
+    refreshGroupBoard();
+    return toast("本组已记录，按 ↓ 开始下一组");
+  }
+  // Record elapsed time, never the countdown's remaining whole seconds.
+  const ms = elapsed();
+  const value = e.up ? ms : Math.min(ms, e.seconds * 1000);
+  e.groupTimes = [...groupTimes(e), Math.round(value)];
+  if (auto) act.autoPlay();
+  if (hold) {
+    // ↓ leaves the final reading on screen. A recorded clock, unlike
+    // a paused one, cannot resume or save that same result twice.
+    clearTimeout(tickId);
+    clock.value = value;
+    clock.state = "recorded";
+    paintClock(e);
+    if (syncMusic(mainTrack())) resetPlaylist(mainTrack());
+  } else toggleClock(true);
+  saveGroupChange();
+}
+
+// A snapshot is an ordinary editable text layer, so it also works in PDFs,
+// thumbnails and slides without a timer. It does not change on later resets.
+function writeGroups(e, times, existing) {
+  const lines = groupLines(times);
+  const columns = Math.ceil(Math.sqrt(lines.length / 20));
+  const rows = Math.ceil(lines.length / columns);
+  const note =
+    existing ||
+    newItem("text", {
+      ...textStyle,
+      groupSource: e.id,
+      weight: 500,
+      line: 1.65,
+      size: D.h * 0.036,
+      color: "#182337",
+      back: "#f1f5fb",
+      backAlpha: 96,
+      radius: 14,
+    });
+  note.text = Array.from({ length: rows }, (_, i) => {
+    const row = Array.from({ length: columns }, (_, j) => lines[i + rows * j]);
+    return ` ${row.filter(Boolean).join("　　 ")} `;
+  }).join("\n");
+  const top = note.y - note.h / 2;
+  note.auto = true;
+  note.size = Math.max(
+    1,
+    Math.min(note.size, (D.h * 0.8 - 16) / (rows * note.line)),
+  );
+  fitText(note);
+  const maxWidth = D.w * (columns === 1 ? 0.33 : 0.88);
+  if (note.w > maxWidth) {
+    note.size = Math.max(1, (note.size * (maxWidth - 22)) / (note.w - 22));
+    fitText(note);
+  }
+  if (existing) {
+    note.x = clamp(note.x, note.w / 2, D.w - note.w / 2);
+    note.y = clamp(top + note.h / 2, note.h / 2, D.h - note.h / 2);
+  } else {
+    note.x = e.x > D.w / 2 ? D.w * 0.04 + note.w / 2 : D.w * 0.96 - note.w / 2;
+    note.y = D.h * 0.05 + note.h / 2;
+    pg().items.push(note);
+  }
+  note.base = note.w;
+  if (present) {
+    groupView(e).open = false;
+    const node = liveNode(note);
+    styleNode(node, note);
+    node.style.zIndex = pg().items.indexOf(note) * 2 + 1;
+    if (!node.isConnected) fronts.get(pg().id).append(node);
+  } else sel = [note.id];
+  saveGroupChange();
+}
+act.manageGroups = () => {
+  const e = present ? timerHere() : current();
+  const times = groupTimes(e);
+  if (!times.length) return;
+  // Updating a result must not cover it with another copy. Manual edits
+  // detach the text, so a later write never overwrites a custom caption.
+  const existing = pg().items.find(
+    (item) =>
+      item.type === "text" &&
+      item.groupSource === e.id &&
+      !item.lock &&
+      !item.hidden &&
+      (!present || visibility(item)),
+  );
+  dialog(
+    `分组记录 · ${times.length} 组`,
+    `<textarea id="group-text" rows="${clamp(times.length, 3, 8)}" aria-label="分组记录" readonly>${groupLines(times).join("\n")}</textarea>
+     <div class="buttons">${btn("copyGroups", "复制记录", "copy")}${btn("undoGroup", "撤回上组", "undo")}${btn("clearGroups", "清空记录", "delete", "清空记录", "danger")}</div>
+     <small>${viewer ? "放映版仅在当前窗口保留新记录，关闭前请复制。" : "写入后可像普通文字一样移动、编辑或导出 PDF。清空记录不会删除已写入的文字。"}</small>`,
+    viewer ? "" : existing ? "更新本页记录" : "写入本页",
+    () => writeGroups(e, times, existing),
+  );
+  act.copyGroups = async (button) => {
+    const field = $("#group-text");
+    field.focus();
+    field.select();
+    try {
+      await navigator.clipboard.writeText(field.value);
+      button.textContent = "已复制";
+    } catch {
+      button.textContent = "请手动复制";
+    }
+  };
+  act.undoGroup = () => {
+    e.groupTimes = times.slice(0, -1);
+    shell.modal.close();
+    saveGroupChange();
+  };
+  act.clearGroups = () =>
+    confirmAction(
+      "清空分组记录？",
+      `仅清空本页计时器的 ${times.length} 组记录，不会重置正在进行的计时。`,
+      () => {
+        e.groupTimes = [];
+        saveGroupChange();
+      },
+      "清空",
+    );
+};
 
 // Keep compressed JPEG blobs intact and count bytes (not JS characters) for
 // the cross-reference table. All pages share one drawing command.
@@ -8804,7 +9329,7 @@ act.fit = () => setZoom(1);
 act.help = () =>
   dialog(
     "快捷键与使用提示",
-    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址。编辑时点击网页输入框可打字，鼠标滚轮可上下浏览。自由调整时，选中网页后拖动「移动」手柄调整位置。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 直接翻到上一页或下一页。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>点击数字可开始、暂停或继续计时，移到数字上可重置。开启「放映时常显控制按钮」后，可直接点击计时和重置按钮。在「按钮配色」里可分别设置文字、图标、底色与底色不透明度。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字或「继续」。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
+    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址。编辑时点击网页输入框可打字，鼠标滚轮可上下浏览。自由调整时，选中网页后拖动「移动」手柄调整位置。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 直接翻到上一页或下一页。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>点击数字可开始、暂停或继续计时，移到数字上可重置。开启「放映时常显控制按钮」后，可直接点击计时和重置按钮。在「按钮配色」里可分别设置文字、图标、底色与底色不透明度。<br>开启「分组记录」后，↓ 开始，再按 ↓ 停表并记录用时；点重置或按 R 复位，也可以直接按 ↓ 开始下一组。→ 继续演示。本页音乐可独立播放、同步启停或每组换歌。按 G 或点击记录按钮可记录并立即复位。点记录板右上角「···」或选中计时器后点「查看记录」，可复制、撤回、清空或写入本页。<br>普通计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字或「继续」。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
   );
 function probe(blob, type) {
   return new Promise((resolve) => {

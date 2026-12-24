@@ -622,8 +622,11 @@ function timerDialog(e, editingColors = false) {
       <label class="switch">最后 10 秒提醒<input type="checkbox" name="warn" ${d.warn ? "checked" : ""}></label>
     </div>
     <div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div>
-    <label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label>
-    <small id="timer-hint"></small></div><p id="timer-error"></p>`,
+    <div class="pair timer-switches">
+      <label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label>
+      <label class="switch" title="放映时显示分组记录，按 G 记录用时并复位">分组记录<input name="showGroups" type="checkbox" ${d.showGroups ? "checked" : ""}></label>
+    </div>
+    <div class="timer-group-options"><label hidden>本页音乐<select name="groupMusic">${opts(groupMusicModes, groupMusicMode(e))}</select></label><small id="timer-hint"></small></div></div><p id="timer-error"></p>`,
     e ? "更新计时器" : "插入",
     (data) => {
       const n = +data.t0 * 3600 + +data.t1 * 60 + +data.t2,
@@ -639,6 +642,8 @@ function timerDialog(e, editingColors = false) {
         shadow: data.shadow,
         warn: !!data.warn,
         showControls: !!data.showControls,
+        showGroups: !!data.showGroups,
+        groupMusic: data.showGroups ? data.groupMusic : e?.groupMusic,
         controlColors: timerColors(data),
         color: data.color,
         stroke: !!data.stroke,
@@ -720,9 +725,12 @@ function timerDialog(e, editingColors = false) {
           ? "#505e73"
           : "#eef1f6";
     $("#timer-control-preview").hidden = !data.showControls;
-    $("#timer-hint").textContent = data.showControls
-      ? "放映时可用按钮开始、暂停、继续或重置计时。"
-      : "放映时点击数字开始或暂停，移到数字上可重置。";
+    f.groupMusic.closest("label").hidden = !data.showGroups;
+    $("#timer-hint").textContent = data.showGroups
+      ? "↓ 开始，再按停表记录。→ 下一步。"
+      : data.showControls
+        ? "放映时可用按钮开始、暂停、继续或重置计时。"
+        : "放映时点击数字开始或暂停，移到数字上可重置。";
   };
   act.quickTime = (el) => {
     f.t0.value = 0;

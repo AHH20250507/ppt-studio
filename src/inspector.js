@@ -356,6 +356,23 @@ function inspector() {
           ) +
             check("放映时常显控制按钮", "showControls", e.showControls) +
             (e.showControls ? btn("editTimerColors", "按钮配色", "tool") : "") +
+            check("分组记录 · ↓ 启停", "showGroups", e.showGroups) +
+            (e.showGroups
+              ? field(
+                  "本页音乐",
+                  "groupMusic",
+                  groupMusicMode(e),
+                  groupMusicModes,
+                )
+              : "") +
+            (groupTimes(e).length
+              ? btn(
+                  "manageGroups",
+                  `查看记录 · ${groupTimes(e).length} 组`,
+                  "pages",
+                  "管理分组记录",
+                )
+              : "") +
             num("字号", "size", e.size, 8, 2500) +
             color("数字颜色", "color", e.color) +
             field("阴影", "shadow", e.shadow, shadows),
@@ -471,6 +488,7 @@ function applyField(el, done) {
       [
         "bgType",
         "showControls",
+        "showGroups",
         "fill",
         "action",
         "outline",

@@ -119,6 +119,7 @@ function timerButtons() {
 function setTimerState(n, state) {
   if (n.dataset.timerState === state) return;
   n.dataset.timerState = state;
+  syncGroupButton();
   const button = $(".timer-controls [data-do=clock]", n);
   if (!button) return;
   const running = state === "running";
@@ -244,7 +245,11 @@ function paintClock(e) {
 function toggleClock(reset = false) {
   const e = timerHere();
   if (!e) return;
-  if (!clock || clock.id !== e.id || clock.state === "done") newClock(e);
+  if (
+    !reset &&
+    (!clock || clock.id !== e.id || ["done", "recorded"].includes(clock.state))
+  )
+    newClock(e);
   const t = mainTrack();
   clearTimeout(tickId);
   if (reset) {
@@ -261,6 +266,14 @@ function toggleClock(reset = false) {
       playbar();
     }
   } else {
+    const policy = groupPlayback(t);
+    if (clock.state === "ready" && (policy === "rotate" || policy === "sync")) {
+      // Choose by saved result count: retries, resets and undo do not
+      // accidentally skip a song. Resuming keeps the exact audio position.
+      resetPlaylist(t);
+      if (policy === "rotate")
+        songPositions.set(t.page, groupTimes(e).length % songsOf(t).length);
+    }
     clock.start = performance.now();
     clock.state = "running";
     if (syncMusic(t) && !finishedMusic.has(t.page)) playSound(t);
@@ -310,6 +323,7 @@ function reveal(dir) {
           n.style.visibility = "hidden";
           if (e.type === "video") n.pause();
           if (e.type === "web") n.replaceChildren();
+          if (e.type === "timer") refreshGroupBoard();
         };
     }
     if (e.type === "video") {
@@ -317,6 +331,7 @@ function reveal(dir) {
       else if (!dir || old === "hidden") enterVideo(e);
     }
   }
+  refreshGroupBoard();
 }
 function locate(i, dir) {
   for (let k = i; k >= 0 && k < D.pages.length; k += dir)
@@ -403,7 +418,8 @@ function goShow(k, remember = true, starting = false) {
 }
 function advance(automatic = false, down = false) {
   if (!present) return navigate(idx + 1);
-  if (!automatic && advanceMusic(down)) return;
+  const grouped = groupKeys();
+  if (!automatic && !grouped && advanceMusic(down)) return;
   if (step < steps.length - 1) {
     reveal(1);
     const timer = timerHere();
@@ -418,6 +434,7 @@ function advance(automatic = false, down = false) {
     return;
   }
   if (
+    (!grouped || automatic) &&
     timerHere() &&
     (!clock || clock.state === "ready" || clock.state === "running")
   ) {
@@ -468,6 +485,7 @@ function perform(e) {
           placeTimerControls(n, item);
           newClock(item);
         }
+        refreshGroupBoard();
         playbar();
       }
       return;
@@ -496,7 +514,7 @@ shell.stage.addEventListener("click", (ev) => {
   if (!present || inkMode === "pen") return;
   // The normal button dispatcher handles the action. Never also run the
   // timer's own click action or advance the slide when pressing a control.
-  if (ev.target.closest(".timer-controls, .timer-reset")) {
+  if (ev.target.closest(".timer-controls, .timer-reset, #group-board")) {
     if (ev.detail) ev.target.closest("button")?.blur();
     return;
   }
@@ -539,6 +557,8 @@ function exitShow() {
   stopMedia();
   silenced = false;
   auto = repeat = present = false;
+  groupViews = new WeakMap();
+  refreshGroupBoard();
   setShowTools(false);
   setInk("");
   clearInk();
@@ -627,7 +647,13 @@ function playbar() {
     showMusicControls() +
     (k
       ? btn("clock", "开始 / 暂停", "timer", "开始或暂停计时") +
-        btn("reset", "重置计时", "rotate", "重置计时器")
+        btn("reset", "重置计时", "rotate", "重置计时器") +
+        btn("recordGroup", "记一组 G", "check", "记录本组并复位 (G)") +
+        btn(
+          "toggleGroups",
+          groupBoard.hidden ? "分组记录" : "收起记录",
+          "pages",
+        )
       : "") +
     btn(
       "laser",
@@ -736,9 +762,20 @@ function showKeys(ev) {
     return false;
   if (
     (k === "enter" || k === " ") &&
-    ev.target.closest("#show-toggle, #playbar, .timer-controls, .timer-reset")
+    ev.target.closest(
+      "#show-toggle, #playbar, .timer-controls, .timer-reset, #group-board button",
+    )
   )
     return false;
+  // A group timer explicitly reserves ↓, even on slides with playlists,
+  // animations or a web page. → and the show menu still advance normally.
+  if (k === "arrowdown" || k === "pagedown") {
+    const timer = timerHere();
+    if (groupKeys(timer)) {
+      if (!ev.repeat) stepGroup(timer);
+      return true;
+    }
+  }
   if ((k === "arrowup" || k === "arrowdown") && activeWeb().length) {
     if (!ev.repeat) {
       if (k === "arrowup") goShow(locate(idx - 1, -1));
@@ -782,6 +819,7 @@ function showKeys(ev) {
     w: "white",
     m: "mute",
     r: "reset",
+    g: "recordGroup",
     l: "laser",
     p: "pen",
     e: "erase",

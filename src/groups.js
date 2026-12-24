@@ -1,0 +1,290 @@
+// Keep the per-round policy on the timer. Music may be added before or
+// after the timer, and switching off groups restores normal playlist cues.
+const groupMusicModes = {
+  independent: "独立播放",
+  sync: "同步启停",
+  rotate: "每组换歌",
+};
+function groupTimer() {
+  return pg().items.find(
+    (e) => e.type === "timer" && e.showGroups && !e.hidden,
+  );
+}
+function groupMusicMode(e, t = mainTrack()) {
+  if (Object.hasOwn(groupMusicModes, e?.groupMusic)) return e.groupMusic;
+  return t?.scope === "page" && musicMode(t) !== "timer"
+    ? "independent"
+    : "sync";
+}
+function groupPlayback(t) {
+  if (t?.scope !== "page" || t.page !== pg().id) return "";
+  const e = groupTimer();
+  return e ? groupMusicMode(e, t) : "";
+}
+// Each timer owns its results. The open panel and its screen position belong
+// only to the current presentation, not to the slide or its undo history.
+let groupViews = new WeakMap();
+const groupBoard = document.createElement("div");
+groupBoard.id = "group-board";
+groupBoard.hidden = true;
+shell.surface.append(groupBoard);
+function groupTimes(e) {
+  return Array.isArray(e?.groupTimes)
+    ? e.groupTimes.filter((n) => Number.isSafeInteger(n) && n >= 0)
+    : [];
+}
+function groupTime(ms) {
+  const cs = Math.round(ms / 10);
+  return (
+    clockText(Math.floor(cs / 100)) + "." + String(cs % 100).padStart(2, "0")
+  );
+}
+function groupLines(times) {
+  return times.map((ms, i) => `第 ${i + 1} 组　${groupTime(ms)}`);
+}
+function groupView(e) {
+  if (!groupViews.has(e)) {
+    const written = pg().items.some(
+      (item) => item.groupSource === e.id && !item.hidden,
+    );
+    groupViews.set(e, { open: !!e.showGroups && !written });
+  }
+  return groupViews.get(e);
+}
+function groupKeys(e = timerHere()) {
+  return !!e && (e.showGroups || groupView(e).open);
+}
+function stepGroup(e) {
+  setShowTools(false);
+  if (auto) act.autoPlay();
+  if (
+    !clock ||
+    clock.id !== e.id ||
+    ["ready", "recorded"].includes(clock.state)
+  ) {
+    toggleClock();
+  } else recordGroup(true);
+}
+function placeGroupBoard() {
+  if (!present || groupBoard.hidden) return;
+  const e = timerHere();
+  if (!e) return;
+  const view = groupView(e);
+  const dx = Math.max(
+    0,
+    shell.surface.clientWidth - groupBoard.offsetWidth - 32,
+  );
+  const dy = Math.max(
+    0,
+    shell.surface.clientHeight - groupBoard.offsetHeight - 32,
+  );
+  const move = (x, y) => {
+    groupBoard.style.left = 16 + x * dx + "px";
+    groupBoard.style.top = 16 + y * dy + "px";
+  };
+  // Keep the latest result visible after a change of screen size.
+  const list = $(".group-list", groupBoard);
+  list.scrollTop = list.scrollHeight;
+  // On later rounds, leave an already written result visible. An explicit
+  // drag always takes priority over the initial corner choice.
+  const snapshot = pg().items.find(
+    (item) => item.groupSource === e.id && visibility(item),
+  );
+  const right = e.x <= D.w / 2;
+  const below =
+    snapshot &&
+    snapshot.y < D.h / 2 &&
+    (right ? snapshot.x > D.w / 2 : snapshot.x <= D.w / 2);
+  move(view.x ?? Number(right), view.y ?? (below ? 1 : 0));
+  const handle = $(".group-head", groupBoard);
+  handle.onpointerdown = (ev) => {
+    if (!ev.isPrimary || ev.button !== 0 || ev.target.closest("button")) return;
+    const left = groupBoard.offsetLeft - 16,
+      top = groupBoard.offsetTop - 16;
+    handle.setPointerCapture(ev.pointerId);
+    handle.onpointermove = (p) => {
+      if (p.pointerId !== ev.pointerId) return;
+      view.x = clamp((left + p.clientX - ev.clientX) / (dx || 1), 0, 1);
+      view.y = clamp((top + p.clientY - ev.clientY) / (dy || 1), 0, 1);
+      move(view.x, view.y);
+    };
+    handle.onlostpointercapture = () => (handle.onpointermove = null);
+  };
+}
+function syncGroupButton() {
+  const b = $('[data-do="recordGroup"]', groupBoard);
+  if (!b) return;
+  b.disabled = !clock || clock.state === "ready" || clock.state === "recorded";
+  const hint = $(".group-hint", groupBoard);
+  hint.textContent =
+    clock?.state === "recorded"
+      ? "↓ 开始下一组 · R 重置"
+      : b.disabled
+        ? "↓ 开始计时 · → 下一步"
+        : "↓ 停表并记录 · G 记录并复位";
+}
+function refreshGroupBoard() {
+  const e = present && timerHere();
+  groupBoard.hidden = !e || !groupView(e).open;
+  if (groupBoard.hidden) {
+    groupBoard.replaceChildren();
+    return;
+  }
+  const times = groupTimes(e);
+  groupBoard.innerHTML = `
+    <div class="group-head" title="拖动调整位置">${icon("grip", 16)}<b>分组用时</b>
+      ${times.length ? ib("manageGroups", "more", "管理分组记录") : ""}${ib("toggleGroups", "close", "收起分组记录")}
+    </div>
+    <div class="group-list" role="list" aria-label="分组用时">${times.map((ms, i) => `<div role="listitem"><span>第 ${i + 1} 组</span><b>${groupTime(ms)}</b></div>`).join("")}</div>
+    ${btn("recordGroup", `记录第 ${times.length + 1} 组`, "check", "记录本组并复位 (G)", "primary")}
+    <small class="group-hint"></small>`;
+  syncGroupButton();
+  placeGroupBoard();
+}
+act.toggleGroups = () => {
+  const e = timerHere();
+  if (!e) return;
+  setShowTools(false);
+  const view = groupView(e);
+  view.open = !view.open;
+  refreshGroupBoard();
+};
+function saveGroupChange() {
+  // Avoid a full render: it would reset the clock display, animation steps
+  // or video players. A view-only HTML keeps changes in memory only.
+  if (!viewer) commit("", !present);
+  if (present) refreshGroupBoard();
+}
+act.recordGroup = () => recordGroup(false);
+function recordGroup(hold) {
+  const e = present && timerHere();
+  if (!e) return;
+  setShowTools(false);
+  groupView(e).open = true;
+  if (!clock || clock.id !== e.id || clock.state === "ready") {
+    refreshGroupBoard();
+    return toast("请先开始计时");
+  }
+  if (clock.state === "recorded") {
+    refreshGroupBoard();
+    return toast("本组已记录，按 ↓ 开始下一组");
+  }
+  // Record elapsed time, never the countdown's remaining whole seconds.
+  const ms = elapsed();
+  const value = e.up ? ms : Math.min(ms, e.seconds * 1000);
+  e.groupTimes = [...groupTimes(e), Math.round(value)];
+  if (auto) act.autoPlay();
+  if (hold) {
+    // ↓ leaves the final reading on screen. A recorded clock, unlike
+    // a paused one, cannot resume or save that same result twice.
+    clearTimeout(tickId);
+    clock.value = value;
+    clock.state = "recorded";
+    paintClock(e);
+    if (syncMusic(mainTrack())) resetPlaylist(mainTrack());
+  } else toggleClock(true);
+  saveGroupChange();
+}
+
+// A snapshot is an ordinary editable text layer, so it also works in PDFs,
+// thumbnails and slides without a timer. It does not change on later resets.
+function writeGroups(e, times, existing) {
+  const lines = groupLines(times);
+  const columns = Math.ceil(Math.sqrt(lines.length / 20));
+  const rows = Math.ceil(lines.length / columns);
+  const note =
+    existing ||
+    newItem("text", {
+      ...textStyle,
+      groupSource: e.id,
+      weight: 500,
+      line: 1.65,
+      size: D.h * 0.036,
+      color: "#182337",
+      back: "#f1f5fb",
+      backAlpha: 96,
+      radius: 14,
+    });
+  note.text = Array.from({ length: rows }, (_, i) => {
+    const row = Array.from({ length: columns }, (_, j) => lines[i + rows * j]);
+    return ` ${row.filter(Boolean).join("　　 ")} `;
+  }).join("\n");
+  const top = note.y - note.h / 2;
+  note.auto = true;
+  note.size = Math.max(
+    1,
+    Math.min(note.size, (D.h * 0.8 - 16) / (rows * note.line)),
+  );
+  fitText(note);
+  const maxWidth = D.w * (columns === 1 ? 0.33 : 0.88);
+  if (note.w > maxWidth) {
+    note.size = Math.max(1, (note.size * (maxWidth - 22)) / (note.w - 22));
+    fitText(note);
+  }
+  if (existing) {
+    note.x = clamp(note.x, note.w / 2, D.w - note.w / 2);
+    note.y = clamp(top + note.h / 2, note.h / 2, D.h - note.h / 2);
+  } else {
+    note.x = e.x > D.w / 2 ? D.w * 0.04 + note.w / 2 : D.w * 0.96 - note.w / 2;
+    note.y = D.h * 0.05 + note.h / 2;
+    pg().items.push(note);
+  }
+  note.base = note.w;
+  if (present) {
+    groupView(e).open = false;
+    const node = liveNode(note);
+    styleNode(node, note);
+    node.style.zIndex = pg().items.indexOf(note) * 2 + 1;
+    if (!node.isConnected) fronts.get(pg().id).append(node);
+  } else sel = [note.id];
+  saveGroupChange();
+}
+act.manageGroups = () => {
+  const e = present ? timerHere() : current();
+  const times = groupTimes(e);
+  if (!times.length) return;
+  // Updating a result must not cover it with another copy. Manual edits
+  // detach the text, so a later write never overwrites a custom caption.
+  const existing = pg().items.find(
+    (item) =>
+      item.type === "text" &&
+      item.groupSource === e.id &&
+      !item.lock &&
+      !item.hidden &&
+      (!present || visibility(item)),
+  );
+  dialog(
+    `分组记录 · ${times.length} 组`,
+    `<textarea id="group-text" rows="${clamp(times.length, 3, 8)}" aria-label="分组记录" readonly>${groupLines(times).join("\n")}</textarea>
+     <div class="buttons">${btn("copyGroups", "复制记录", "copy")}${btn("undoGroup", "撤回上组", "undo")}${btn("clearGroups", "清空记录", "delete", "清空记录", "danger")}</div>
+     <small>${viewer ? "放映版仅在当前窗口保留新记录，关闭前请复制。" : "写入后可像普通文字一样移动、编辑或导出 PDF。清空记录不会删除已写入的文字。"}</small>`,
+    viewer ? "" : existing ? "更新本页记录" : "写入本页",
+    () => writeGroups(e, times, existing),
+  );
+  act.copyGroups = async (button) => {
+    const field = $("#group-text");
+    field.focus();
+    field.select();
+    try {
+      await navigator.clipboard.writeText(field.value);
+      button.textContent = "已复制";
+    } catch {
+      button.textContent = "请手动复制";
+    }
+  };
+  act.undoGroup = () => {
+    e.groupTimes = times.slice(0, -1);
+    shell.modal.close();
+    saveGroupChange();
+  };
+  act.clearGroups = () =>
+    confirmAction(
+      "清空分组记录？",
+      `仅清空本页计时器的 ${times.length} 组记录，不会重置正在进行的计时。`,
+      () => {
+        e.groupTimes = [];
+        saveGroupChange();
+      },
+      "清空",
+    );
+};

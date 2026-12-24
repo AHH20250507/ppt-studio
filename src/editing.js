@@ -73,6 +73,7 @@ shell.container.addEventListener("input", (ev) => {
   if (!editing) return;
   const e = find(editing);
   if (!e) return;
+  delete e.groupSource;
   e.text = ev.target.innerText.replace(/\r/g, "");
   fitText(e);
   styleNode(ev.target, e);
@@ -131,6 +132,8 @@ function copies(items, offset = 0) {
   const groups = new Map();
   return clone(items).map((e) => {
     e.id = map.get(e.id);
+    if (e.type === "timer") delete e.groupTimes;
+    delete e.groupSource;
     if (e.group) {
       if (!groups.has(e.group)) groups.set(e.group, uid());
       e.group = groups.get(e.group);

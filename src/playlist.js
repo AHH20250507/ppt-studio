@@ -20,6 +20,7 @@ function musicDialog(t) {
       <label>播放范围<select name="scope">${opts({ page: "仅当前页", range: "从当前页持续到…", global: "全局背景音乐" }, t.scope)}</select></label>
       <label>结束页<select name="to">${opts(Object.fromEntries(D.pages.slice(idx).map((p, i) => [p.id, pageTitle(p, i + idx)])), t.to || D.pages.at(-1).id)}</select></label>
       <div class="music-mode"><label>播放方式<select name="mode" aria-describedby="music-hint"></select></label><small id="music-hint" aria-live="polite"></small></div>
+      ${groupTimer() ? `<label class="switch" hidden>仅手动开始音乐<input type="checkbox" name="groupManual" ${(t.groupManual ?? t.mode === "manual") ? "checked" : ""}></label>` : ""}
       <label>自然播完后<select name="ending"></select></label>
       <div class="music-levels"><label>音量 %<input name="volume" type="number" min="0" max="100" step="0.1" required value="${+t.volume || 0}"></label><label>淡入淡出 / 秒<input name="fade" type="number" min="0" max="15" step="0.1" required value="${+t.fade || 0}"></label></div>
       ${switches.map(([k, l]) => `<label class="switch">${l}<input type="checkbox" name="${k}" ${(t[k] ?? (k === "duckMusic" && t.scope === "page")) ? "checked" : ""}></label>`).join("")}
@@ -38,20 +39,33 @@ act.music = () => {
       stopAfter: stopAfter ?? (stopOnDown ? true : undefined),
     }),
   );
+  const timer = groupTimer();
   let selected = 0,
     dispose;
   dialog("音乐设置", musicDialog(t), "保存", (d) => {
     songs[selected].offset = +d.offset;
     const multi = songs.length > 1;
+    const grouped = timer && d.scope === "page";
+    if (grouped) {
+      timer.groupMusic = d.mode;
+      t.groupManual = !!d.groupManual;
+    }
+    // Keep the ordinary slide trigger and its shortcuts when editing
+    // a round-based list. They become active again if groups are disabled.
+    const trigger = grouped
+      ? t.scope === "page"
+        ? musicMode(t)
+        : "auto"
+      : d.mode;
     Object.assign(t, songs[0], {
       more: multi ? songs.slice(1) : undefined,
       stopAfter: multi ? songs[0].stopAfter : undefined,
       scope: d.scope,
       to: d.scope === "range" ? d.to : undefined,
-      mode: d.mode,
+      mode: trigger,
       stopOnDown:
-        !multi && d.scope === "page" && d.mode === "auto" && !!d.stopOnDown,
-      sync: d.mode === "timer",
+        !multi && d.scope === "page" && trigger === "auto" && !!d.stopOnDown,
+      sync: trigger === "timer",
       nextOnEnd: d.ending === "next",
       sequence: multi && ["sequence", "repeat", "next"].includes(d.ending),
       loop: ["loop", "repeat"].includes(d.ending),
@@ -66,7 +80,11 @@ act.music = () => {
   const fields = form.elements;
   const { scope, to, stopOnDown, duckMusic, ending, mode, offset } = fields;
   const list = $("#songs", form);
-  let localMode = t.scope === "page" ? musicMode(t) : "auto";
+  let localMode = timer
+    ? groupMusicMode(timer, t)
+    : t.scope === "page"
+      ? musicMode(t)
+      : "auto";
   let sharedMode = t.scope !== "page" ? musicMode(t) : "auto";
   const initialEnd = t.nextOnEnd
     ? "next"
@@ -93,7 +111,7 @@ act.music = () => {
   }
   function renderSongs() {
     const multi = songs.length > 1;
-    const cues = multi && scope.value === "page";
+    const cues = multi && scope.value === "page" && !timer;
     $("#song-count", form).textContent = songs.length + " 首";
     const help = $("#song-help", form);
     help.hidden = !multi;
@@ -139,26 +157,43 @@ act.music = () => {
     const local = scope.value === "page";
     const multi = songs.length > 1;
     const trigger = mode.value;
+    const grouped = local && timer;
+    if (timer)
+      fields.groupManual.closest("label").hidden =
+        !grouped || trigger !== "independent";
     to.closest("label").hidden = scope.value !== "range";
     stopOnDown.closest("label").hidden = multi || !local || trigger !== "auto";
     duckMusic.closest("label").hidden = local;
     const allowNext = local && ["auto", "click"].includes(trigger);
     const endings = {
       loop: multi ? "单曲循环" : "循环播放",
-      stay: multi && local ? "等待下一次 ↓" : local ? "停在本页" : "停止播放",
-      ...(multi
+      stay: grouped
+        ? "停止音乐，计时不变"
+        : multi && local
+          ? "等待下一次 ↓"
+          : local
+            ? "停在本页"
+            : "停止播放",
+      ...(multi && trigger !== "rotate"
         ? { sequence: "顺序播放，末首后停止", repeat: "列表循环" }
         : {}),
       next: multi ? "顺序播放，末首后翻页" : "自动翻页",
     };
     let end = ending.value || initialEnd;
-    if (!multi && end === "repeat") end = "loop";
+    if ((!multi || trigger === "rotate") && end === "repeat") end = "loop";
     if (!Object.hasOwn(endings, end)) end = "stay";
-    if (!allowNext && end === "next") end = multi ? "sequence" : "stay";
+    if (!allowNext && end === "next")
+      end = multi && trigger !== "rotate" ? "sequence" : "stay";
     ending.innerHTML = opts(endings, end);
     const nextOption = ending.querySelector("[value=next]");
     nextOption.hidden = nextOption.disabled = !allowNext;
     const hints = {
+      independent:
+        "分组计时：默认进页即播，↓ 只控制计时。可改为从「···」手动播放。",
+      sync: "分组计时：按 ↓ 同时开始，再按停表、记录并停歌。每组从第一首开始。",
+      rotate: multi
+        ? "分组计时：每组按顺序播放一首，末首后从头轮换。重置不跳歌。"
+        : "每组随计时播放。添加更多音乐后，按组轮换曲目。",
       auto: !local
         ? scope.value === "global"
           ? "从任意页开始放映都会播放，翻页不中断。"
@@ -181,13 +216,21 @@ act.music = () => {
     };
     $("#music-hint", form).textContent =
       hints[trigger] +
-      (multi && !local ? "用「···」切歌，↓ 照常推进演示。" : "");
+      (!local && timer
+        ? "背景音乐不跟随分组计时。"
+        : multi && !local
+          ? "用「···」切歌，↓ 照常推进演示。"
+          : "");
     renderSongs();
   }
   function setScope() {
     const local = scope.value === "page";
     mode.innerHTML = opts(
-      local ? musicModes : { auto: "自动播放", manual: musicModes.manual },
+      local
+        ? timer
+          ? groupMusicModes
+          : musicModes
+        : { auto: "自动播放", manual: musicModes.manual },
       local ? localMode : sharedMode,
     );
     updateOptions();
