@@ -19,7 +19,7 @@ function webDialog(item) {
       (item
         ? ""
         : `<label>显示方式<select name="size">${opts({ full: "铺满画布", box: "自由调整" }, full ? "full" : "box")}</select></label>`) +
-      `<div class="web-hint">${icon("web", 20)}<div><b>鼠标滚动网页，↑ ↓ 切换幻灯片</b><p>导出的 HTML 会保存网址，打开网页时需要联网。请使用可信的 HTTPS 网址，部分网站不允许嵌入。</p></div></div>`,
+      `<div class="web-hint">${icon("web", 20)}<div><b>编辑时可打字，放映时用 ↑ ↓ 翻页</b><p>导出的 HTML 会保存网址，打开网页时需要联网。请使用可信的 HTTPS 网址，部分网站不允许嵌入。</p></div></div>`,
     item ? "保存" : "插入网页",
     ({ url, size }, form) => {
       const raw = url.trim();
@@ -178,16 +178,25 @@ window.addEventListener("online", () => {
   for (const n of nodes.values())
     if (n.model.type === "web" && $(".web-status", n)) mountWeb(n, true);
 });
-// Wheel events stay native inside the frame. A click in a foreign frame
-// changes the focused window; return keyboard focus after the browser finishes
-// that transition, without moving either document's scroll position.
-window.addEventListener("blur", () => {
-  setTimeout(() => {
-    const frame = document.activeElement;
-    if (!frame?.matches(".web-frame > iframe") || shell.modal.open) return;
-    const item = frame.parentElement.model;
-    if (!present && !viewer && !item.lock && !sel.includes(item.id))
-      pick(item, false);
+// Keyboard and composition events stay inside the focused frame. Never move
+// focus away from an input in the editor, even when selecting its layer.
+let webFocusTimer;
+function syncWebFocus() {
+  clearTimeout(webFocusTimer);
+  const frame = document.activeElement;
+  if (!frame?.matches(".slide.active .web-frame > iframe") || shell.modal.open)
+    return;
+  if (present) {
+    // Keep wheel and click handling native, but route arrows to the show.
     shell.stage.focus({ preventScroll: true });
-  }, 0);
-});
+    return;
+  }
+  const item = frame.parentElement.model;
+  if (!viewer && !item.lock && !sel.includes(item.id)) pick(item, false);
+  // A direct switch between two sites doesn't fire another window blur.
+  // Watch only while editing a slide with multiple live sites and one focused.
+  if ($$(".slide.active .web-frame > iframe", shell.container).length > 1)
+    webFocusTimer = setTimeout(syncWebFocus, 120);
+}
+// Let the browser finish transferring focus before reading activeElement.
+window.addEventListener("blur", () => setTimeout(syncWebFocus, 0));

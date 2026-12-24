@@ -54,6 +54,23 @@
         margin: 0;
         max-width: 20em;
       }
+      input {
+        display: block;
+        width: 20em;
+        max-width: 100%;
+        margin-top: 1em;
+        padding: 0.55em 0.9em;
+        border-radius: 0.7em;
+        border: 1px solid #b2c8e5;
+        background: #ffffffed;
+        color: #13243f;
+        font: inherit;
+        font-size: 0.85em;
+      }
+      input:focus {
+        outline: 0.12em solid #2978ed;
+        outline-offset: 0.06em;
+      }
       .mouse {
         width: 14vw;
         height: 22vw;
@@ -156,7 +173,13 @@
       <div>
         <small>在线网页已加载</small>
         <h1>试试鼠标滚轮</h1>
-        <p>向下滚动，看看网页的下半部分。<br />幻灯片会停留在当前页。</p>
+        <p>滚轮向下浏览，幻灯片不会翻页。<br />编辑时还可以试试中文输入。</p>
+        <input
+          type="text"
+          placeholder="编辑时在这里打字"
+          aria-label="试用网页输入"
+          autocomplete="off"
+        />
       </div>
       <div class="mouse" aria-hidden="true"></div>
     </section>
@@ -165,8 +188,8 @@
         <small>已到网页底部</small>
         <h2>用方向键翻页</h2>
         <p>
-          先用鼠标点一下这段文字，<br />再按键盘上的 ↓ 切换到下一张幻灯片，<br />或按
-          ↑ 回到上一张。
+          放映时，即使刚点过网页，<br />也能直接按 ↓ 切换到下一张，<br />按 ↑
+          回到上一张。
         </p>
       </div>
       <div class="keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd></div>

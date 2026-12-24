@@ -6278,7 +6278,7 @@ function webDialog(item) {
       (item
         ? ""
         : `<label>显示方式<select name="size">${opts({ full: "铺满画布", box: "自由调整" }, full ? "full" : "box")}</select></label>`) +
-      `<div class="web-hint">${icon("web", 20)}<div><b>鼠标滚动网页，↑ ↓ 切换幻灯片</b><p>导出的 HTML 会保存网址，打开网页时需要联网。请使用可信的 HTTPS 网址，部分网站不允许嵌入。</p></div></div>`,
+      `<div class="web-hint">${icon("web", 20)}<div><b>编辑时可打字，放映时用 ↑ ↓ 翻页</b><p>导出的 HTML 会保存网址，打开网页时需要联网。请使用可信的 HTTPS 网址，部分网站不允许嵌入。</p></div></div>`,
     item ? "保存" : "插入网页",
     ({ url, size }, form) => {
       const raw = url.trim();
@@ -6437,19 +6437,28 @@ window.addEventListener("online", () => {
   for (const n of nodes.values())
     if (n.model.type === "web" && $(".web-status", n)) mountWeb(n, true);
 });
-// Wheel events stay native inside the frame. A click in a foreign frame
-// changes the focused window; return keyboard focus after the browser finishes
-// that transition, without moving either document's scroll position.
-window.addEventListener("blur", () => {
-  setTimeout(() => {
-    const frame = document.activeElement;
-    if (!frame?.matches(".web-frame > iframe") || shell.modal.open) return;
-    const item = frame.parentElement.model;
-    if (!present && !viewer && !item.lock && !sel.includes(item.id))
-      pick(item, false);
+// Keyboard and composition events stay inside the focused frame. Never move
+// focus away from an input in the editor, even when selecting its layer.
+let webFocusTimer;
+function syncWebFocus() {
+  clearTimeout(webFocusTimer);
+  const frame = document.activeElement;
+  if (!frame?.matches(".slide.active .web-frame > iframe") || shell.modal.open)
+    return;
+  if (present) {
+    // Keep wheel and click handling native, but route arrows to the show.
     shell.stage.focus({ preventScroll: true });
-  }, 0);
-});
+    return;
+  }
+  const item = frame.parentElement.model;
+  if (!viewer && !item.lock && !sel.includes(item.id)) pick(item, false);
+  // A direct switch between two sites doesn't fire another window blur.
+  // Watch only while editing a slide with multiple live sites and one focused.
+  if ($$(".slide.active .web-frame > iframe", shell.container).length > 1)
+    webFocusTimer = setTimeout(syncWebFocus, 120);
+}
+// Let the browser finish transferring focus before reading activeElement.
+window.addEventListener("blur", () => setTimeout(syncWebFocus, 0));
 
 // Keep the first song on the original track so older single-song projects
 // and music actions (which target the page) need no migration.
@@ -7541,7 +7550,9 @@ function goShow(k, remember = true, starting = false) {
       if (!starting && e.resume) timecodes.set(e.id, n.currentTime);
       n.pause();
     }
-    if (e.type === "web" && k === idx) n.replaceChildren();
+    // Going straight from editing to presenting this slide should keep the
+    // live page (including any search results), not reload the original URL.
+    if (e.type === "web" && k === idx && !starting) n.replaceChildren();
     if (e.type === "html") {
       if (e.keep) n.dataset.keep = "true";
       else if (k === idx) {
@@ -7687,6 +7698,7 @@ function startShow(at = idx, loop = false) {
   if (start < 0 && locate(0, 1) < 0) return toast("请先取消至少一页的隐藏");
   sel = [];
   present = true;
+  syncWebFocus();
   auto = repeat = loop;
   trail = [];
   timecodes.clear();
@@ -8407,7 +8419,7 @@ act.fit = () => setZoom(1);
 act.help = () =>
   dialog(
     "快捷键与使用提示",
-    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址。鼠标移到网页上即可滚动。自由调整时，选中网页后拖动「移动」手柄调整位置。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 直接翻到上一页或下一页。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
+    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址。编辑时点击网页输入框可打字，鼠标滚轮可上下浏览。自由调整时，选中网页后拖动「移动」手柄调整位置。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 直接翻到上一页或下一页。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>单击计时器开始、暂停、继续。鼠标移到计时器上，点击旁边的复位按钮可重置。<br>计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
   );
 function probe(blob, type) {
   return new Promise((resolve) => {
@@ -8530,6 +8542,7 @@ act.locate = (el) => {
 document.addEventListener("keydown", (ev) => {
   if (
     ev.isComposing ||
+    ev.keyCode === 229 ||
     shell.modal.open ||
     document.body.classList.contains("boot")
   )

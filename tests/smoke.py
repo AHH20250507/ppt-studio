@@ -318,12 +318,12 @@ def test_media(browser, second, folder):
         filedata(
             "sample.html",
             "text/html",
-            '<!doctype html><meta charset="utf-8"><button id="text" onclick="this.innerText=42">HTML 测试</button>'.encode(),
+            '<!doctype html><meta charset="utf-8"><button id="text" style="position:fixed;inset:25%" onclick="this.innerText=42">HTML 测试</button>'.encode(),
         ),
     )
     p.locator(ACTIVE + ".frame-shield").dblclick()
-    p.wait_for_timeout(300)
-    p.locator(ACTIVE + "iframe").click(position={"x": 18, "y": 9})
+    expect(p.frame_locator(ACTIVE + "iframe").locator("#text")).to_be_visible()
+    p.locator(ACTIVE + "iframe").click()
     expect(p.frame_locator(ACTIVE + "iframe").locator("#text")).to_have_text("42")
     button(p, "reloadFrame")
     button(p, "interact")
@@ -1784,7 +1784,7 @@ def test_web_editor(browser):
     expect(p.locator("#web-move")).to_have_count(0)
     browse(p)
     p.locator(selector).click()
-    expect(p.locator("#stage")).to_be_focused()
+    expect(p.locator(selector)).to_be_focused()
     expect(p.locator("#web-move")).to_be_visible()
 
     # Dragging over the embedded document should neither lose mouseup nor reload it.
@@ -1817,7 +1817,8 @@ def test_web_editor(browser):
     expect(p.locator("#web-move")).to_have_count(0)
     p.locator(selector).click()
     expect(p.locator("#web-move")).to_be_visible()
-    p.keyboard.press("ArrowUp")
+    expect(p.locator(selector)).to_be_focused()
+    button(p, "prev", "#page-controls")
     expect(p.locator(selector)).to_have_count(0)
     with TemporaryDirectory() as folder:
         doc = export(p, Path(folder), "saveAs")
@@ -1827,6 +1828,120 @@ def test_web_editor(browser):
         browse(q)
         q.close()
     p.close()
+
+
+def test_web_input(browser):
+    # A cross-origin site with its own form and composition events. Do not use
+    # fill() here: it would silently refocus the field after a stolen click.
+    site = "https://typing.test/search"
+    selector = ACTIVE + ".web-frame iframe"
+    html = """<!doctype html><meta charset='utf-8'>
+        <body style='min-height:3000px;margin:0'>
+        <form onsubmit="event.preventDefault();document.title='Submitted'">
+          <input style='position:fixed;inset:32% 20%;width:60%;height:36%'>
+          <textarea style='position:fixed;inset:75% 20%;width:60%;height:20%'></textarea>
+        </form>
+        <script>document.addEventListener('compositionend',e=>document.title=e.data);</script>"""
+
+    def route(p):
+        p.route(
+            site,
+            lambda r: r.fulfill(content_type="text/html; charset=utf-8", body=html),
+        )
+
+    def check_input(p):
+        frame = p.frame_locator(selector)
+        el = frame.locator("input")
+        expect(el).to_be_visible()
+        p.locator(selector).click()
+        expect(el).to_be_focused()
+        p.keyboard.type("bwrm1 ")
+        p.keyboard.press("Backspace")
+        expect(el).to_have_value("bwrm1")
+        # Ask Chromium to start a real composition, update the preedit text and
+        # commit a Chinese candidate. No dependency on the machine's IME.
+        session = p.context.new_cdp_session(p)
+        for value in ["zhong", "zhongwen"]:
+            session.send(
+                "Input.imeSetComposition",
+                {
+                    "text": value,
+                    "selectionStart": len(value),
+                    "selectionEnd": len(value),
+                },
+            )
+            expect(el).to_have_value("bwrm1" + value)
+        session.send("Input.insertText", {"text": "中文"})
+        session.detach()
+        expect(el).to_have_value("bwrm1中文")
+        assert el.evaluate("n=>n.ownerDocument.title") == "中文"
+        p.keyboard.press("Enter")
+        assert el.evaluate("n=>n.ownerDocument.title") == "Submitted"
+        p.keyboard.press("Tab")
+        notes = frame.locator("textarea")
+        expect(notes).to_be_focused()
+        p.keyboard.insert_text("第一行")
+        p.keyboard.press("Enter")
+        p.keyboard.insert_text("第二行")
+        p.keyboard.press("ArrowUp")
+        p.keyboard.press("ArrowDown")
+        expect(notes).to_be_focused()
+        expect(notes).to_have_value("第一行\n第二行")
+        expect(p.locator("#shade")).to_be_hidden()
+        expect(p.locator("#jump")).to_be_empty()
+        expect(p.locator("#web-move")).to_be_visible()
+
+    def check_show(p, value):
+        # Even an input click must leave both arrows available for the show.
+        el = p.frame_locator(selector).locator("input")
+        expect(el).to_have_value(value)
+        p.locator(selector).click()
+        expect(p.locator("#stage")).to_be_focused()
+        p.keyboard.press("ArrowDown")
+        expect(p.locator(".slide.active")).to_have_attribute(
+            "data-page-name", "第 3 页"
+        )
+        p.keyboard.press("ArrowUp")
+        expect(el).to_have_value("")
+        p.locator(selector).click()
+        expect(p.locator("#stage")).to_be_focused()
+        p.keyboard.press("ArrowUp")
+        expect(p.locator(".slide.active")).to_have_attribute(
+            "data-page-name", "第 1 页"
+        )
+
+    p = open_app(browser, 1280, 720)
+    route(p)
+    button(p, "add")
+    menu(p, "mediaMenu", "web")
+    p.locator("#web-url").fill(site)
+    p.locator("#modal select[name=size]").select_option("box")
+    submit(p)
+    button(p, "add")
+    button(p, "prev", "#page-controls")
+    check_input(p)
+    with TemporaryDirectory() as folder:
+        files = [export(p, Path(folder), kind) for kind in ("saveAs", "share")]
+        button(p, "play", "#primary")
+        check_show(p, "bwrm1中文")
+        p.close()
+        for i, file in enumerate(files):
+            q = open_app(browser, 1920, 1080, file=file)
+            route(q)
+            if i == 0:
+                button(q, "next", "#page-controls")
+                check_input(q)
+                button(q, "play", "#primary")
+                check_show(q, "bwrm1中文")
+                q.keyboard.press("ArrowDown")
+                q.keyboard.press("Escape")
+                expect(q.locator("body.present")).to_have_count(0)
+                check_input(q)
+            else:
+                button(q, "play", "#welcome")
+                q.keyboard.press("ArrowDown")
+                check_show(q, "")
+            q.close()
 
 
 def test_sharp_output(browser):
@@ -2048,6 +2163,7 @@ if __name__ == "__main__":
             test_media,
             test_online_web,
             test_web_editor,
+            test_web_input,
             test_sharp_output,
             test_web_fallback,
             test_video_preview,

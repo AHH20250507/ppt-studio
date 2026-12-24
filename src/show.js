@@ -288,7 +288,9 @@ function goShow(k, remember = true, starting = false) {
       if (!starting && e.resume) timecodes.set(e.id, n.currentTime);
       n.pause();
     }
-    if (e.type === "web" && k === idx) n.replaceChildren();
+    // Going straight from editing to presenting this slide should keep the
+    // live page (including any search results), not reload the original URL.
+    if (e.type === "web" && k === idx && !starting) n.replaceChildren();
     if (e.type === "html") {
       if (e.keep) n.dataset.keep = "true";
       else if (k === idx) {
@@ -434,6 +436,7 @@ function startShow(at = idx, loop = false) {
   if (start < 0 && locate(0, 1) < 0) return toast("请先取消至少一页的隐藏");
   sel = [];
   present = true;
+  syncWebFocus();
   auto = repeat = loop;
   trail = [];
   timecodes.clear();
