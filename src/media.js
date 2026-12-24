@@ -541,7 +541,62 @@ act.testVideo = () => {
   paint();
   inspector();
 };
-function timerDialog(e) {
+const timerThemes = {
+  午夜蓝: {
+    clockBg: "#93c5ff",
+    clockText: "#102a4a",
+    clockIcon: "#102a4a",
+    resetBg: "#364357",
+    resetText: "#ffffff",
+    resetIcon: "#d0e6ff",
+    resetAlpha: 100,
+    plateBg: "#152136",
+  },
+  薄荷绿: {
+    clockBg: "#007964",
+    resetBg: "#d5f3e9",
+    resetText: "#125545",
+    resetIcon: "#007964",
+    resetAlpha: 100,
+    plateBg: "#f2fffa",
+  },
+  日落橙: {
+    clockBg: "#b94719",
+    resetBg: "#ffead8",
+    resetText: "#763210",
+    resetIcon: "#ac481c",
+    resetAlpha: 100,
+    plateBg: "#fff8f0",
+  },
+};
+function timerColorPanel() {
+  const row = (part, label) => {
+    const swatch = (suffix, name) =>
+      `<td><input type="color" name="${part + suffix}" aria-label="${label + name}" title="${label + name}"></td>`;
+    return `<tr><th scope="row" colspan="${part === "plate" ? 3 : 1}">${label}</th>
+      ${part === "plate" ? "" : swatch("Text", "文字颜色") + swatch("Icon", "图标颜色")}
+      ${swatch("Bg", "背景颜色")}
+      <td><label><input type="range" name="${part}Alpha" min="0" max="100" aria-label="${label}背景不透明度"><output></output></label></td></tr>`;
+  };
+  return `<div id="timer-colors" hidden>
+    <div class="buttons">${Object.entries(timerThemes)
+      .map(([name, theme]) =>
+        btn(
+          "timerTheme",
+          name,
+          "",
+          name,
+          "",
+          `data-theme="${name}" style="--sample:${theme.clockBg}"`,
+        ),
+      )
+      .join("")}${btn("timerTheme", "恢复默认", "", "恢复默认配色")}</div>
+    <table><thead><tr><th></th><th>文字</th><th>图标</th><th>底色</th><th>底色不透明度</th></tr></thead>
+      <tbody>${row("clock", "计时")}${row("reset", "重置")}${row("plate", "整体底板")}</tbody></table>
+    <small>设为 0% 可隐藏底色，不影响文字和图标。</small>
+  </div>`;
+}
+function timerDialog(e, editingColors = false) {
   const d = e || {
     ...timerProps(false, 300, Math.min(D.w * 0.112, D.h * 0.22)),
     stroke: true,
@@ -554,7 +609,13 @@ function timerDialog(e) {
       <div id="timer-preview" class="countdown-display"></div>
       <div id="timer-control-preview" inert hidden>${timerButtons()}</div>
     </div>
-    <label class="switch">放映时常显控制按钮<input type="checkbox" name="showControls" ${d.showControls ? "checked" : ""}></label>
+    <div class="timer-choice">
+      <label for="timer-show-controls">放映时常显控制按钮</label>
+      ${btn("toggleTimerColors", "按钮配色", "", "按钮配色", "on", 'aria-controls="timer-colors"')}
+      <span class="switch"><input id="timer-show-controls" type="checkbox" name="showControls" ${d.showControls ? "checked" : ""}></span>
+    </div>
+    ${timerColorPanel()}
+    <div id="timer-general">
     <div id="time-options">
       <div class="time-inputs">${["时", "分", "秒"].map((x, i) => `<label><input type="number" required min="0" max="${i === 0 ? 999 : 59}" name="t${i}" value="${[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60][i]}">${x}</label>`).join("")}</div>
       <div class="buttons">${[1, 3, 5, 10].map((n) => btn("quickTime", n + " 分钟", "", "设置时长", "", `data-min="${n}"`)).join("")}</div>
@@ -562,12 +623,14 @@ function timerDialog(e) {
     </div>
     <div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div>
     <label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label>
-    <small id="timer-hint"></small><p id="timer-error"></p>`,
+    <small id="timer-hint"></small></div><p id="timer-error"></p>`,
     e ? "更新计时器" : "插入",
     (data) => {
       const n = +data.t0 * 3600 + +data.t1 * 60 + +data.t2,
         up = data.mode === "up";
       if (!up && n <= 0) {
+        editingColors = false;
+        f.oninput();
         $("#timer-error").textContent = "倒计时必须大于 0 秒";
         return false;
       }
@@ -576,6 +639,7 @@ function timerDialog(e) {
         shadow: data.shadow,
         warn: !!data.warn,
         showControls: !!data.showControls,
+        controlColors: timerColors(data),
         color: data.color,
         stroke: !!data.stroke,
       };
@@ -594,23 +658,67 @@ function timerDialog(e) {
     },
   );
   const f = $("form", shell.modal);
-  f.oninput = () => {
-    const data = Object.fromEntries(new FormData(f)),
-      up = data.mode === "up";
+  const panel = $("#timer-colors"),
+    toggle = $('[data-do="toggleTimerColors"]', f);
+  const plainSlide = pg().items.every((item) => item === e || item.hidden);
+  const loadColors = (source) => {
+    for (const [key, value] of Object.entries(timerColors(source))) {
+      f.elements[key].value = value;
+    }
+  };
+  act.timerTheme = (el) => {
+    loadColors(timerThemes[el.dataset.theme]);
+    f.oninput();
+  };
+  act.toggleTimerColors = () => {
+    if (!editingColors && !f.reportValidity()) return;
+    editingColors = !editingColors;
+    f.oninput();
+  };
+  loadColors(d.controlColors);
+  f.oninput = (ev) => {
+    const up = f.mode.value === "up";
     $("#time-options").hidden = up;
-    $$("input[type=number]", f).forEach((n) => {
+    $$("#time-options input[type=number]", f).forEach((n) => {
       n.required = !up;
       n.disabled = up;
     });
+    // The default reset background is transparent. Show a newly chosen color.
+    const key = ev?.target.name;
+    if (key?.endsWith("Bg")) {
+      const alpha = f.elements[key.slice(0, -2) + "Alpha"];
+      if (alpha.value === "0") alpha.value = 100;
+    }
+    const data = Object.fromEntries(new FormData(f));
+    // Switching back from count-up can re-enable invalid duration fields.
+    if (!data.showControls || (editingColors && !f.checkValidity()))
+      editingColors = false;
+    toggle.hidden = !data.showControls;
+    toggle.title = toggle.textContent = editingColors
+      ? "返回计时设置"
+      : "按钮配色";
+    toggle.setAttribute("aria-label", toggle.title);
+    toggle.setAttribute("aria-expanded", editingColors);
+    panel.hidden = !editingColors;
+    $("#timer-general").hidden = editingColors;
+    $("#timer-error").textContent = "";
+    $$("input[type=range]", panel).forEach((range) => {
+      range.nextElementSibling.value = range.value + "%";
+    });
+    styleTimerButtons($("#timer-control-preview .timer-controls"), data);
     const display = $("#timer-preview");
     setDigits(
       display,
       clockText(up ? 0 : +data.t0 * 3600 + +data.t1 * 60 + +data.t2),
     );
     Object.assign(display.style, timerInk(data));
-    $("#timer-sample").style.background = lightColor(data.color)
-      ? "#505e73"
-      : "#eef1f6";
+    // Preview translucent controls against the actual slide color when possible.
+    $("#timer-sample").style.background =
+      data.showControls && plainSlide
+        ? background(pg())
+        : lightColor(data.color)
+          ? "#505e73"
+          : "#eef1f6";
     $("#timer-control-preview").hidden = !data.showControls;
     $("#timer-hint").textContent = data.showControls
       ? "放映时可用按钮开始、暂停、继续或重置计时。"
@@ -630,3 +738,4 @@ act.timer = () => {
   timerDialog(t);
 };
 act.editTimer = () => timerDialog(current());
+act.editTimerColors = () => timerDialog(current(), true);

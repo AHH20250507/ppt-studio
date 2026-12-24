@@ -383,6 +383,119 @@ def test_timer_controls(browser):
     p.close()
 
 
+def test_timer_colors(browser):
+    p = open_app(browser, 1024, 600)
+    dialog = p.locator("#modal")
+    toggle = dialog.locator("[data-do=toggleTimerColors]")
+    switch = dialog.locator("[name=showControls]")
+    preview = dialog.locator(".timer-controls")
+    edit = p.locator("#inspector [data-do=editTimerColors]")
+    bar = p.locator(TIMER + " .timer-controls")
+
+    def check_colors(group):
+        for part, bg, text_color, icon_color in [
+            (
+                "clock",
+                "rgba(17, 34, 51, 0.8)",
+                "rgb(255, 255, 238)",
+                "rgb(102, 255, 204)",
+            ),
+            ("reset", "rgb(204, 221, 238)", "rgb(34, 51, 68)", "rgb(0, 85, 153)"),
+        ]:
+            control = group.locator(f"[data-do={part}]")
+            expect(control).to_have_css("background-color", bg)
+            expect(control.locator("span")).to_have_css("color", text_color)
+            expect(control.locator("svg")).to_have_css("stroke", icon_color)
+        expect(group).to_have_css("background-color", "rgba(51, 102, 153, 0)")
+        expect(group).to_have_css("box-shadow", "none")
+        expect(group).to_have_css("backdrop-filter", "none")
+
+    button(p, "timer")
+    expect(toggle).to_be_hidden()
+    dialog.locator("[data-min='3']").click()
+    switch.check()
+    toggle.click()
+    assert dialog.locator(".content").evaluate(
+        "n=>n.scrollHeight===n.clientHeight && n.scrollWidth===n.clientWidth"
+    )
+    dialog.locator('[data-theme="薄荷绿"]').click()
+    expect(preview.locator("button").first).to_have_css(
+        "background-color", "rgb(0, 121, 100)"
+    )
+    dialog.get_by_role("button", name="恢复默认配色").click()
+    expect(dialog.locator("[name=resetAlpha]")).to_have_value("0")
+    for key, value in {
+        "clockBg": "#112233",
+        "clockText": "#ffffee",
+        "clockIcon": "#66ffcc",
+        "clockAlpha": "80",
+        "resetBg": "#ccddee",
+        "resetText": "#223344",
+        "resetIcon": "#005599",
+        "plateBg": "#336699",
+        "plateAlpha": "40",
+    }.items():
+        dialog.locator(f"[name={key}]").fill(value)
+    expect(dialog.locator("[name=resetAlpha]")).to_have_value("100")
+    expect(preview).to_have_css("background-color", "rgba(51, 102, 153, 0.4)")
+    dialog.locator("[name=plateAlpha]").press("Home")
+    check_colors(preview)
+    dialog.locator(".seg label").last.click()
+    dialog.locator(".seg label").first.click()
+    expect(dialog.locator("#timer-preview")).to_have_text("03:00")
+    switch.uncheck()
+    switch.check()
+    check_colors(preview)
+    submit(p)
+    saved(p)
+    p.reload()
+    p.locator(TIMER).click()
+    panel_switch = p.locator("#inspector [data-field=showControls]")
+    panel_switch.uncheck()
+    expect(edit).to_be_hidden()
+    panel_switch.check()
+    edit.click()
+    expect(dialog.locator("#timer-colors")).to_be_visible()
+    expect(dialog.locator("[name=plateBg]")).to_have_value("#336699")
+    check_colors(preview)
+    dialog.get_by_role("button", name="恢复默认配色").click()
+    expect(preview.locator("button").first).to_have_css(
+        "background-color", "rgb(8, 105, 220)"
+    )
+    button(p, "close", "#modal")
+    button(p, "play")
+    check_colors(bar)
+    clock = bar.locator("[data-do=clock]")
+    for state in ["暂停", "继续", "暂停"]:
+        clock.click()
+        expect(clock).to_have_text(state)
+        check_colors(bar)
+    bar.locator("[data-do=reset]").click()
+    check_colors(bar)
+    p.keyboard.press("Escape")
+    button(p, "add")
+    button(p, "timer")
+    switch.check()
+    toggle.click()
+    dialog.locator('[data-theme="午夜蓝"]').click()
+    dialog.locator(".seg label").last.click()
+    submit(p)
+    button(p, "prev", "#page-controls")
+    with TemporaryDirectory() as folder:
+        for mode in ["saveAs", "share"]:
+            path = export(p, Path(folder), mode)
+            q = open_app(browser, file=path)
+            button(q, "play", "#welcome" if mode == "share" else "#primary")
+            controls = q.locator(TIMER + " .timer-controls")
+            check_colors(controls)
+            q.keyboard.press("End")
+            expect(controls.locator("button").first).to_have_css(
+                "background-color", "rgb(147, 197, 255)"
+            )
+            q.close()
+    p.close()
+
+
 def test_library(browser):
     p = open_app(browser)
     upload(p, "batch", [image("10.svg"), image("2.svg"), image("1.svg")])
@@ -2294,6 +2407,7 @@ if __name__ == "__main__":
             test_editor,
             test_timers,
             test_timer_controls,
+            test_timer_colors,
             test_library,
             test_media,
             test_online_web,

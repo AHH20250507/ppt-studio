@@ -355,6 +355,7 @@ function inspector() {
             "block",
           ) +
             check("放映时常显控制按钮", "showControls", e.showControls) +
+            (e.showControls ? btn("editTimerColors", "按钮配色", "tool") : "") +
             num("字号", "size", e.size, 8, 2500) +
             color("数字颜色", "color", e.color) +
             field("阴影", "shadow", e.shadow, shadows),
@@ -469,6 +470,7 @@ function applyField(el, done) {
     if (
       [
         "bgType",
+        "showControls",
         "fill",
         "action",
         "outline",

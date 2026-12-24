@@ -66,6 +66,53 @@ function visibility(e) {
     nodes.get(e.id)?.style.display !== "none"
   );
 }
+const defaultTimerColors = {
+  clockBg: "#0869dc",
+  clockText: "#ffffff",
+  clockIcon: "#ffffff",
+  clockAlpha: 100,
+  resetBg: "#ffffff",
+  resetText: "#283444",
+  resetIcon: "#283444",
+  resetAlpha: 0,
+  plateBg: "#fafbfe",
+  plateAlpha: 94,
+};
+// Both old projects and imported color settings go through the same defaults.
+function timerColors(source) {
+  const colors = {};
+  for (const [key, fallback] of Object.entries(defaultTimerColors)) {
+    const v = source?.[key];
+    if (typeof fallback === "number") {
+      colors[key] =
+        Number.isFinite(v) || (typeof v === "string" && /^\d{1,3}$/.test(v))
+          ? clamp(Math.round(+v), 0, 100)
+          : fallback;
+    } else {
+      colors[key] =
+        typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
+    }
+  }
+  return colors;
+}
+function styleTimerButtons(bar, source) {
+  const colors = timerColors(source);
+  const bg = (part) =>
+    colors[part + "Bg"] +
+    Math.round((colors[part + "Alpha"] * 255) / 100)
+      .toString(16)
+      .padStart(2, "0");
+  bar.style.backgroundColor = bg("plate");
+  bar.style.setProperty("--plate-opacity", colors.plateAlpha / 100);
+  bar.classList.toggle("bare", colors.plateAlpha === 0);
+  for (const part of ["clock", "reset"]) {
+    const button = $(`[data-do=${part}]`, bar);
+    button.style.backgroundColor = bg(part);
+    button.style.color = colors[part + "Text"];
+    // The play/pause SVG is replaced on every state change.
+    button.style.setProperty("--timer-icon", colors[part + "Icon"]);
+  }
+}
 function timerButtons() {
   return `<div class="timer-controls" role="group" aria-label="计时控制">${btn("clock", "开始", "play", "开始计时")}${btn("reset", "重置", "rotate", "重置计时器")}</div>`;
 }
@@ -87,6 +134,7 @@ function placeTimerControls(n, e) {
   if (!control) {
     if (e.showControls) {
       n.insertAdjacentHTML("beforeend", timerButtons());
+      styleTimerButtons(n.lastElementChild, e.controlColors);
     } else {
       n.insertAdjacentHTML(
         "beforeend",
