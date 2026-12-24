@@ -767,6 +767,19 @@ function showKeys(ev) {
     )
   )
     return false;
+  // A new or reset timer goes straight to the previous slide, not an
+  // animation step. A running stopwatch may still read 00:00.
+  if (k === "arrowup") {
+    const timer = timerHere();
+    if (timer) {
+      if (ev.repeat) return true;
+      setShowTools(false);
+      if (auto) act.autoPlay();
+      if (clock?.id === timer.id && clock.state !== "ready") act.reset();
+      else goShow(locate(idx - 1, -1));
+      return true;
+    }
+  }
   // A group timer explicitly reserves ↓, even on slides with playlists,
   // animations or a web page. → and the show menu still advance normally.
   if (k === "arrowdown" || k === "pagedown") {

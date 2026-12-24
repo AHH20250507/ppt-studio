@@ -116,12 +116,13 @@ function syncGroupButton() {
   if (!b) return;
   b.disabled = !clock || clock.state === "ready" || clock.state === "recorded";
   const hint = $(".group-hint", groupBoard);
-  hint.textContent =
-    clock?.state === "recorded"
-      ? "↓ 开始下一组 · R 重置"
-      : b.disabled
-        ? "↓ 开始计时 · → 下一步"
-        : "↓ 停表并记录 · G 记录并复位";
+  if (clock?.state === "recorded") hint.textContent = "↓ 开始下一组 · ↑ 重置";
+  else if (!b.disabled) hint.textContent = "↓ 停表并记录 · ↑ 重置";
+  else
+    hint.textContent =
+      locate(idx - 1, -1) >= 0
+        ? "↓ 开始 · ↑ 上一页 · → 下一步"
+        : "↓ 开始计时 · → 下一步";
 }
 function refreshGroupBoard() {
   const e = present && timerHere();

@@ -264,6 +264,66 @@ def test_timers(browser):
     p.close()
 
 
+def test_timer_up_reset(browser):
+    p = open_app(browser)
+    key = p.keyboard.press
+    timer = p.locator(TIMER)
+    slide = p.locator(".slide.active")
+    button(p, "add")
+    p.locator("#inspector [data-field=skip]").check()
+    button(p, "add")
+    for order in (1, 2):
+        text(p, f"步骤 {order}")
+        p.locator(ACTIVE + ".custom-text").last.click()
+        field(p, "order", order)
+    button(p, "timer")
+    p.locator("#modal [data-min='1']").click()
+    submit(p)
+    button(p, "add")
+    button(p, "timer")
+    p.locator("#modal .seg label").last.click()
+    submit(p)
+    button(p, "add")
+    p.evaluate("() => {window.ms=0; performance.now=()=>window.ms}")
+    button(p, "play")
+    # No timer: return as usual. A stopwatch started less than a second ago
+    # also reads 00:00, but must reset rather than navigate.
+    key("ArrowUp")
+    expect(slide).to_have_attribute("data-page-name", "第 4 页")
+    key("ArrowDown")
+    expect(timer).to_have_text("00:00")
+    expect(timer).to_have_attribute("data-timer-state", "running")
+    key("ArrowUp")
+    expect(timer).to_have_attribute("data-timer-state", "ready")
+    expect(slide).to_have_attribute("data-page-name", "第 4 页")
+    key("ArrowDown")
+    p.evaluate("ms+=5400")
+    key("ArrowDown")
+    expect(timer).to_have_attribute("data-timer-state", "paused")
+    expect(timer).to_have_text("00:05")
+    key("ArrowUp")
+    expect(timer).to_have_text("00:00")
+    key("ArrowUp")
+    expect(timer).to_have_text("01:00")
+    # Reset must leave revealed steps intact. The next ↑ skips the hidden
+    # slide instead of rewinding the animation on this one.
+    key("ArrowRight")
+    key("ArrowDown")
+    p.evaluate("ms+=61000;document.dispatchEvent(new Event('visibilitychange'))")
+    expect(timer).to_have_attribute("data-timer-state", "done")
+    key("ArrowUp")
+    expect(timer).to_have_attribute("data-timer-state", "ready")
+    expect(timer).to_have_text("01:00")
+    expect(slide.get_by_text("步骤 2")).to_be_visible()
+    key("ArrowUp")
+    expect(slide).to_have_attribute("data-page-name", "第 1 页")
+    key("ArrowRight")
+    expect(timer).to_have_text("01:00")
+    key("ArrowUp")
+    expect(slide).to_have_attribute("data-page-name", "第 1 页")
+    p.close()
+
+
 def test_timer_controls(browser):
     p = open_app(browser, 1024, 600)
     timer = p.locator(TIMER)
@@ -724,6 +784,21 @@ def test_group_keys(browser):
     p.evaluate("ms+=3800")
     down()
     expect(rows).to_have_text(["00:07.32", "00:03.80"])
+    hint = p.locator("#group-board .group-hint")
+    expect(hint).to_contain_text("↑ 重置")
+    p.keyboard.down("ArrowUp")
+    p.keyboard.down("ArrowUp")
+    p.keyboard.up("ArrowUp")
+    expect(timer).to_have_attribute("data-timer-state", "ready")
+    expect(digits).to_have_text("00:00")
+    expect(rows).to_have_text(["00:07.32", "00:03.80"])
+    expect(hint).to_contain_text("↑ 上一页")
+    p.keyboard.press("ArrowUp")
+    expect(rows).to_have_count(3)
+    down()
+    p.keyboard.press("ArrowUp")
+    expect(digits).to_have_text("01:00")
+    expect(rows).to_have_count(3)
     p.keyboard.press("ArrowUp")
     expect(rows).to_have_count(3)
     p.close()
@@ -766,7 +841,8 @@ def test_group_music(browser):
     key("ArrowDown")
     key("ArrowDown")
     expect(rows).to_have_count(1)
-    button(p, "reset", TIMER)
+    key("ArrowUp")
+    expect(timer).to_have_attribute("data-timer-state", "ready")
     check_song(1, 12)
     key("ArrowRight")
     expect(timer).to_have_count(0)
@@ -808,6 +884,11 @@ def test_group_music(browser):
     check_song(4, 12)
     key("ArrowDown")
     expect(rows).to_have_count(4)
+    key("ArrowDown")
+    check_song(5, 12)
+    key("ArrowUp")
+    assert p.evaluate("tracks.at(-1).paused")
+    expect(rows).to_have_count(4)
     key("Escape")
     # Rotation follows the recorded group count, not the number of starts.
     timer.click()
@@ -834,7 +915,9 @@ def test_group_music(browser):
     button(p, "play")
     key("ArrowDown")
     check_song(1, 12)
-    button(p, "reset", TIMER)
+    key("ArrowUp")
+    expect(timer).to_have_attribute("data-timer-state", "ready")
+    assert p.evaluate("tracks.at(-1).paused")
     key("ArrowDown")
     check_song(2, 12)
     key("ArrowDown")
@@ -2776,6 +2859,7 @@ if __name__ == "__main__":
         for test in [
             test_editor,
             test_timers,
+            test_timer_up_reset,
             test_timer_controls,
             test_timer_colors,
             test_group_times,
