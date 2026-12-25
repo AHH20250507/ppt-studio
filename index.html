@@ -6678,7 +6678,7 @@ function timerDialog(e, editingColors = false) {
     $("#timer-control-preview").hidden = !data.showControls;
     f.groupMusic.closest("label").hidden = !data.showGroups;
     $("#timer-hint").textContent = data.showGroups
-      ? "↓ 开始，再按停表记录。→ 下一步。"
+      ? "↓ 开始、停表记录、翻页。↑ 重置。"
       : data.showControls
         ? "放映时可用按钮开始、暂停、继续或重置计时。"
         : "放映时点击数字开始或暂停，移到数字上可重置。";
@@ -7417,7 +7417,7 @@ act.music = () => {
     nextOption.hidden = nextOption.disabled = !allowNext;
     const hints = {
       independent:
-        "分组计时：默认进页即播，↓ 只控制计时。可改为从「···」手动播放。",
+        "默认进页即播，计时和重置不影响音乐。也可从「···」手动播放。",
       sync: "分组计时：按 ↓ 同时开始，再按停表、记录并停歌。每组从第一首开始。",
       rotate: multi
         ? "分组计时：每组按顺序播放一首，末首后从头轮换。重置不跳歌。"
@@ -8541,7 +8541,8 @@ function showKeys(ev) {
   // animations or a web page. → and the show menu still advance normally.
   if (k === "arrowdown" || k === "pagedown") {
     const timer = timerHere();
-    if (groupKeys(timer)) {
+    // Closing a temporary results board must not hand a recorded ↓ to music.
+    if (timer && (groupKeys(timer) || clock?.state === "recorded")) {
       if (!ev.repeat) stepGroup(timer);
       return true;
     }
@@ -8668,13 +8669,10 @@ function groupKeys(e = timerHere()) {
 function stepGroup(e) {
   setShowTools(false);
   if (auto) act.autoPlay();
-  if (
-    !clock ||
-    clock.id !== e.id ||
-    ["ready", "recorded"].includes(clock.state)
-  ) {
-    toggleClock();
-  } else recordGroup(true);
+  if (clock?.id !== e.id || clock.state === "ready") return toggleClock();
+  // A saved result stays on screen until an explicit reset or a slide change.
+  if (clock.state === "recorded") return nextPage();
+  recordGroup(true);
 }
 function placeGroupBoard() {
   if (!present || groupBoard.hidden) return;
@@ -8727,7 +8725,9 @@ function syncGroupButton() {
   if (!b) return;
   b.disabled = !clock || clock.state === "ready" || clock.state === "recorded";
   const hint = $(".group-hint", groupBoard);
-  if (clock?.state === "recorded") hint.textContent = "↓ 开始下一组 · ↑ 重置";
+  if (clock?.state === "recorded")
+    hint.textContent =
+      locate(idx + 1, 1) >= 0 ? "↓ 下一页 · ↑ 重置" : "已到最后一页 · ↑ 重置";
   else if (!b.disabled) hint.textContent = "↓ 停表并记录 · ↑ 重置";
   else
     hint.textContent =
@@ -8779,7 +8779,7 @@ function recordGroup(hold) {
   }
   if (clock.state === "recorded") {
     refreshGroupBoard();
-    return toast("本组已记录，按 ↓ 开始下一组");
+    return toast("本组已记录，按 ↑ 重置后可开始下一组");
   }
   // Record elapsed time, never the countdown's remaining whole seconds.
   const ms = elapsed();
@@ -9343,7 +9343,7 @@ act.fit = () => setZoom(1);
 act.help = () =>
   dialog(
     "快捷键与使用提示",
-    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址。编辑时点击网页输入框可打字，鼠标滚轮可上下浏览。自由调整时，选中网页后拖动「移动」手柄调整位置。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 翻页，计时器快捷键优先。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>有计时器时，按 ↑ 只重置，不记成绩，也不清空记录。计时器未启动或已重置时，按 ↑ 返回上一页。<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>点击数字可开始、暂停或继续计时，移到数字上可重置。开启「放映时常显控制按钮」后，可直接点击计时和重置按钮。在「按钮配色」里可分别设置文字、图标、底色与底色不透明度。<br>开启「分组记录」后，↓ 开始，再按 ↓ 停表并记录用时；点重置或按 R 复位，也可以直接按 ↓ 开始下一组。→ 继续演示。本页音乐可独立播放、同步启停或每组换歌。按 G 或点击记录按钮可记录并立即复位。点记录板右上角「···」或选中计时器后点「查看记录」，可复制、撤回、清空或写入本页。<br>普通计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字或「继续」。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
+    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址。编辑时点击网页输入框可打字，鼠标滚轮可上下浏览。自由调整时，选中网页后拖动「移动」手柄调整位置。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 翻页，计时器快捷键优先。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>有计时器时，按 ↑ 只重置，不记成绩，也不清空记录。计时器未启动或已重置时，按 ↑ 返回上一页。<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>点击数字可开始、暂停或继续计时，移到数字上可重置。开启「放映时常显控制按钮」后，可直接点击计时和重置按钮。在「按钮配色」里可分别设置文字、图标、底色与底色不透明度。<br>开启「分组记录」后，按 ↓ 开始，再按 ↓ 停表并记录用时，第三次按 ↓ 直接翻到下一页。想在本页计下一组，先按 ↑ 重置，再按 ↓ 开始。→ 继续演示。本页音乐可独立播放、同步启停或每组换歌。按 G 或点击记录按钮可记录并立即复位。点记录板右上角「···」或选中计时器后点「查看记录」，可复制、撤回、清空或写入本页。<br>普通计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字或「继续」。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
   );
 function probe(blob, type) {
   return new Promise((resolve) => {

@@ -727,7 +727,7 @@ function timerDialog(e, editingColors = false) {
     $("#timer-control-preview").hidden = !data.showControls;
     f.groupMusic.closest("label").hidden = !data.showGroups;
     $("#timer-hint").textContent = data.showGroups
-      ? "↓ 开始，再按停表记录。→ 下一步。"
+      ? "↓ 开始、停表记录、翻页。↑ 重置。"
       : data.showControls
         ? "放映时可用按钮开始、暂停、继续或重置计时。"
         : "放映时点击数字开始或暂停，移到数字上可重置。";

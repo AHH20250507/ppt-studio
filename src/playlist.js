@@ -189,7 +189,7 @@ act.music = () => {
     nextOption.hidden = nextOption.disabled = !allowNext;
     const hints = {
       independent:
-        "分组计时：默认进页即播，↓ 只控制计时。可改为从「···」手动播放。",
+        "默认进页即播，计时和重置不影响音乐。也可从「···」手动播放。",
       sync: "分组计时：按 ↓ 同时开始，再按停表、记录并停歌。每组从第一首开始。",
       rotate: multi
         ? "分组计时：每组按顺序播放一首，末首后从头轮换。重置不跳歌。"

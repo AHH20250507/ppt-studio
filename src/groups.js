@@ -57,13 +57,10 @@ function groupKeys(e = timerHere()) {
 function stepGroup(e) {
   setShowTools(false);
   if (auto) act.autoPlay();
-  if (
-    !clock ||
-    clock.id !== e.id ||
-    ["ready", "recorded"].includes(clock.state)
-  ) {
-    toggleClock();
-  } else recordGroup(true);
+  if (clock?.id !== e.id || clock.state === "ready") return toggleClock();
+  // A saved result stays on screen until an explicit reset or a slide change.
+  if (clock.state === "recorded") return nextPage();
+  recordGroup(true);
 }
 function placeGroupBoard() {
   if (!present || groupBoard.hidden) return;
@@ -116,7 +113,9 @@ function syncGroupButton() {
   if (!b) return;
   b.disabled = !clock || clock.state === "ready" || clock.state === "recorded";
   const hint = $(".group-hint", groupBoard);
-  if (clock?.state === "recorded") hint.textContent = "↓ 开始下一组 · ↑ 重置";
+  if (clock?.state === "recorded")
+    hint.textContent =
+      locate(idx + 1, 1) >= 0 ? "↓ 下一页 · ↑ 重置" : "已到最后一页 · ↑ 重置";
   else if (!b.disabled) hint.textContent = "↓ 停表并记录 · ↑ 重置";
   else
     hint.textContent =
@@ -168,7 +167,7 @@ function recordGroup(hold) {
   }
   if (clock.state === "recorded") {
     refreshGroupBoard();
-    return toast("本组已记录，按 ↓ 开始下一组");
+    return toast("本组已记录，按 ↑ 重置后可开始下一组");
   }
   // Record elapsed time, never the countdown's remaining whole seconds.
   const ms = elapsed();

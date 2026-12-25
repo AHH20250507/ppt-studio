@@ -784,7 +784,8 @@ function showKeys(ev) {
   // animations or a web page. → and the show menu still advance normally.
   if (k === "arrowdown" || k === "pagedown") {
     const timer = timerHere();
-    if (groupKeys(timer)) {
+    // Closing a temporary results board must not hand a recorded ↓ to music.
+    if (timer && (groupKeys(timer) || clock?.state === "recorded")) {
       if (!ev.repeat) stepGroup(timer);
       return true;
     }
