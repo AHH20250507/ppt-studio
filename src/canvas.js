@@ -344,6 +344,7 @@ function paint() {
     }
   });
   drawHandles();
+  if (!present) refreshGroupBoard();
 }
 function syncPages() {
   const p = pg(),
@@ -419,9 +420,9 @@ function layout() {
     $("#zoom-label").textContent =
       zoom === 1 ? "适应窗口" : Math.round(100 * zoom) + "%";
   drawHandles();
+  placeGroupBoard();
   if (present) {
     resizeInk();
-    placeGroupBoard();
     for (const n of nodes.values())
       if (n.model.type === "timer") placeTimerControls(n, n.model);
   }

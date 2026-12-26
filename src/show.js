@@ -38,7 +38,10 @@ function playVideo(e) {
   )
     n.currentTime = e.start || 0;
   n.play().catch((err) => {
-    if (err.name !== "AbortError") toast("请检查视频格式，或点击视频再次播放");
+    if (err.name === "AbortError" || nodes.get(e.id) !== n) return;
+    if (err.name === "NotAllowedError")
+      toast("浏览器阻止了播放，请点一下视频开始播放", 5000);
+    else toast("视频加载失败，请检查文件或换用其他浏览器重试", 5000);
   });
 }
 function videoEnd(e, n) {

@@ -21,11 +21,14 @@ function groupPlayback(t) {
   const e = groupTimer();
   return e ? groupMusicMode(e, t) : "";
 }
-// Each timer owns its results. The open panel and its screen position belong
-// only to the current presentation, not to the slide or its undo history.
+// Results belong to the timer. The editor and the live show have separate
+// panel states: moving or folding the preview must not change the show keys.
 let groupViews = new WeakMap();
+const previewViews = new WeakMap();
+let previewBoard;
 const groupBoard = document.createElement("div");
 groupBoard.id = "group-board";
+groupBoard.className = "interacting";
 groupBoard.hidden = true;
 shell.surface.append(groupBoard);
 function groupTimes(e) {
@@ -43,6 +46,10 @@ function groupLines(times) {
   return times.map((ms, i) => `第 ${i + 1} 组　${groupTime(ms)}`);
 }
 function groupView(e) {
+  if (!present) {
+    if (!previewViews.has(e)) previewViews.set(e, { open: true });
+    return previewViews.get(e);
+  }
   if (!groupViews.has(e)) {
     const written = pg().items.some(
       (item) => item.groupSource === e.id && !item.hidden,
@@ -62,42 +69,46 @@ function stepGroup(e) {
   if (clock.state === "recorded") return nextPage();
   recordGroup(true);
 }
-function placeGroupBoard() {
-  if (!present || groupBoard.hidden) return;
+function placeGroupBoard(scroll = true) {
+  if (groupBoard.hidden) return;
   const e = timerHere();
   if (!e) return;
   const view = groupView(e);
-  const dx = Math.max(
-    0,
-    shell.surface.clientWidth - groupBoard.offsetWidth - 32,
-  );
-  const dy = Math.max(
-    0,
-    shell.surface.clientHeight - groupBoard.offsetHeight - 32,
-  );
+  const margin = present ? 16 : shell.surface.clientHeight < 240 ? 6 : 10;
+  const { clientWidth: width, clientHeight: height } = shell.surface;
+  const dx = Math.max(0, width - groupBoard.offsetWidth - 2 * margin);
+  if (!present) {
+    // On small canvases limit the list, not the timer. Keep the newest
+    // results accessible by scrolling even when the timer is very large.
+    const gap = Math.max(e.y - e.h / 2, D.h - e.y - e.h / 2) * ratio;
+    groupBoard.style.setProperty(
+      "--preview-space",
+      Math.max(58, gap - 2 * margin) + "px",
+    );
+  }
+  const dy = Math.max(0, height - groupBoard.offsetHeight - 2 * margin);
   const move = (x, y) => {
-    groupBoard.style.left = 16 + x * dx + "px";
-    groupBoard.style.top = 16 + y * dy + "px";
+    groupBoard.style.left = margin + x * dx + "px";
+    groupBoard.style.top = margin + y * dy + "px";
   };
   // Keep the latest result visible after a change of screen size.
   const list = $(".group-list", groupBoard);
-  list.scrollTop = list.scrollHeight;
+  if (scroll) list.scrollTop = list.scrollHeight;
   // On later rounds, leave an already written result visible. An explicit
   // drag always takes priority over the initial corner choice.
   const snapshot = pg().items.find(
     (item) => item.groupSource === e.id && visibility(item),
   );
   const right = e.x <= D.w / 2;
-  const below =
-    snapshot &&
-    snapshot.y < D.h / 2 &&
-    (right ? snapshot.x > D.w / 2 : snapshot.x <= D.w / 2);
+  const besideNote =
+    snapshot && (right ? snapshot.x > D.w / 2 : snapshot.x <= D.w / 2);
+  const below = besideNote ? snapshot.y < D.h / 2 : !present && e.y < D.h / 2;
   move(view.x ?? Number(right), view.y ?? (below ? 1 : 0));
   const handle = $(".group-head", groupBoard);
   handle.onpointerdown = (ev) => {
     if (!ev.isPrimary || ev.button !== 0 || ev.target.closest("button")) return;
-    const left = groupBoard.offsetLeft - 16,
-      top = groupBoard.offsetTop - 16;
+    const left = groupBoard.offsetLeft - margin,
+      top = groupBoard.offsetTop - margin;
     handle.setPointerCapture(ev.pointerId);
     handle.onpointermove = (p) => {
       if (p.pointerId !== ev.pointerId) return;
@@ -124,27 +135,50 @@ function syncGroupButton() {
         : "↓ 开始计时 · → 下一步";
 }
 function refreshGroupBoard() {
-  const e = present && timerHere();
-  groupBoard.hidden = !e || !groupView(e).open;
+  const e = (present || !viewer) && timerHere();
+  const view = e && groupView(e);
+  groupBoard.hidden =
+    !e || (present ? !view.open : !e.showGroups && !groupTimes(e).length);
   if (groupBoard.hidden) {
-    groupBoard.replaceChildren();
+    previewBoard = null;
+    if (groupBoard.firstChild) groupBoard.replaceChildren();
     return;
   }
+  // paint() can run on every pointer move. Preserve focus and scroll position
+  // while editing unrelated layers. Score changes replace the array.
+  if (
+    previewBoard?.view === view &&
+    previewBoard.scores === e.groupTimes &&
+    previewBoard.open === view.open
+  ) {
+    placeGroupBoard(false);
+    return;
+  }
+  previewBoard = present
+    ? null
+    : { view, scores: e.groupTimes, open: view.open };
   const times = groupTimes(e);
+  const toggle = present
+    ? ib("toggleGroups", "close", "收起分组记录")
+    : ib(
+        "toggleGroups",
+        view.open ? "minus" : "down",
+        view.open ? "收起分组记录" : "展开分组记录",
+        `aria-expanded="${view.open}"`,
+      );
   groupBoard.innerHTML = `
     <div class="group-head" title="拖动调整位置">${icon("grip", 16)}<b>分组用时</b>
-      ${times.length ? ib("manageGroups", "more", "管理分组记录") : ""}${ib("toggleGroups", "close", "收起分组记录")}
+      ${times.length ? ib("manageGroups", "more", "管理分组记录") : ""}${toggle}
     </div>
-    <div class="group-list" role="list" aria-label="分组用时">${times.map((ms, i) => `<div role="listitem"><span>第 ${i + 1} 组</span><b>${groupTime(ms)}</b></div>`).join("")}</div>
-    ${btn("recordGroup", `记录第 ${times.length + 1} 组`, "check", "记录本组并复位 (G)", "primary")}
-    <small class="group-hint"></small>`;
+    <div class="group-list" role="list" aria-label="分组用时" ${view.open ? "" : "hidden"}>${times.map((ms, i) => `<div role="listitem"><span>第 ${i + 1} 组</span><b>${groupTime(ms)}</b></div>`).join("")}</div>
+    ${present ? btn("recordGroup", `记录第 ${times.length + 1} 组`, "check", "记录本组并复位 (G)", "primary") + '<small class="group-hint"></small>' : view.open && !times.length ? '<span class="group-empty">暂无记录</span>' : ""}`;
   syncGroupButton();
   placeGroupBoard();
 }
 act.toggleGroups = () => {
   const e = timerHere();
   if (!e) return;
-  setShowTools(false);
+  if (present) setShowTools(false);
   const view = groupView(e);
   view.open = !view.open;
   refreshGroupBoard();
@@ -239,8 +273,8 @@ function writeGroups(e, times, existing) {
   } else sel = [note.id];
   saveGroupChange();
 }
-act.manageGroups = () => {
-  const e = present ? timerHere() : current();
+act.manageGroups = (button) => {
+  const e = present || groupBoard.contains(button) ? timerHere() : current();
   const times = groupTimes(e);
   if (!times.length) return;
   // Updating a result must not cover it with another copy. Manual edits

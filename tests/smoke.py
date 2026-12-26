@@ -556,6 +556,87 @@ def test_timer_colors(browser):
     p.close()
 
 
+def test_group_preview(browser):
+    p = open_app(browser, 1024, 600)
+    board = p.locator("#group-board")
+    rows = board.locator(".group-list b")
+    button(p, "timer")
+    p.locator("#modal .seg label").last.click()
+    submit(p)
+    expect(board).to_be_hidden()
+    p.locator("#inspector [data-field=showGroups]").check()
+    expect(board.locator(".group-empty")).to_be_visible()
+    expect(board.locator("[data-do=recordGroup], .group-hint")).to_have_count(0)
+    # Folding and dragging an editing aid must not select layers or alter the show.
+    header = board.locator(".group-head b").bounding_box()
+    p.mouse.move(header["x"] + 5, header["y"] + 5)
+    p.mouse.down()
+    p.mouse.move(header["x"] - 180, header["y"] + 5, steps=5)
+    p.mouse.up()
+    expect(p.locator("#asset-list .selected")).to_have_count(1)
+    assert board.bounding_box()["x"] < header["x"] - 150
+    button(p, "toggleGroups", "#group-board")
+    expect(board.locator("[aria-expanded=false]")).to_be_visible()
+    p.evaluate("() => {window.ms=0; performance.now=()=>window.ms}")
+    button(p, "play")
+    expect(board.locator("[data-do=recordGroup]")).to_be_visible()
+    assert board.bounding_box()["x"] > 700
+    for ms in [12340, 4210, 3570, 9900]:
+        p.keyboard.press("ArrowDown")
+        p.evaluate("x => {ms+=x}", ms)
+        p.keyboard.press("ArrowDown")
+        p.keyboard.press("ArrowUp")
+    p.keyboard.press("Escape")
+    expect(board.locator("[aria-expanded=false]")).to_be_visible()
+    button(p, "toggleGroups", "#group-board")
+    expect(rows).to_have_text(["00:12.34", "00:04.21", "00:03.57", "00:09.90"])
+    expect(rows.last).to_be_in_viewport()
+    expect(p.locator("#asset-list .selected")).to_have_count(0)
+    button(p, "manageGroups", "#group-board")
+    button(p, "undoGroup", "#modal")
+    expect(rows).to_have_count(3)
+    button(p, "add")
+    expect(board).to_be_hidden()
+    button(p, "prev", "#page-controls")
+    expect(rows.last).to_have_text("00:03.57")
+    button(p, "visibility", "#asset-list")
+    expect(board).to_be_hidden()
+    button(p, "visibility", "#asset-list")
+    expect(board).to_be_visible()
+    expect(p.locator(".slide #group-board, .mini #group-board")).to_have_count(0)
+    with TemporaryDirectory() as folder:
+        q = open_app(browser, 1024, 600, file=export(p, Path(folder), "saveAs"))
+        preview = q.locator("#group-board")
+        expect(preview.locator(".group-list b")).to_have_text(
+            ["00:12.34", "00:04.21", "00:03.57"]
+        )
+        assert preview.evaluate(
+            "n=>{const l=n.querySelector('.group-list');return l.scrollTop + l.clientHeight >= l.scrollHeight - 1}"
+        )
+        for w, h in [(1024, 600), (1440, 900), (390, 780)]:
+            q.set_viewport_size({"width": w, "height": h})
+            q.wait_for_function("""() => {
+                const board=document.querySelector('#group-board').getBoundingClientRect();
+                const surface=document.querySelector('#surface').getBoundingClientRect();
+                const timer=document.querySelector('.slide.active .countdown-timer').getBoundingClientRect();
+                return board.left>=surface.left && board.top>=surface.top && board.right<=surface.right && board.bottom<=surface.bottom && board.bottom<=timer.top;
+            }""")
+        q.close()
+    # Old results remain accessible without enabling group shortcuts on stage.
+    p.locator(TIMER).click()
+    p.locator("#inspector [data-field=showGroups]").uncheck()
+    expect(rows).to_have_count(3)
+    button(p, "play")
+    expect(board).to_be_hidden()
+    p.keyboard.press("Escape")
+    expect(rows.last).to_have_text("00:03.57")
+    button(p, "manageGroups", "#group-board")
+    button(p, "clearGroups", "#modal")
+    submit(p)
+    expect(board).to_be_hidden()
+    p.close()
+
+
 def test_group_times(browser):
     p = open_app(browser, 1024, 600)
     timer = p.locator(TIMER)
@@ -572,7 +653,8 @@ def test_group_times(browser):
     assert p.locator("#modal .content").evaluate("n=>n.scrollHeight===n.clientHeight")
     p.locator(".seg label").last.click()
     submit(p)
-    expect(board).to_be_hidden()
+    expect(board).to_be_visible()
+    expect(board.locator(".group-empty")).to_have_text("暂无记录")
     # Use an exact monotonic clock, independent of CI/browser input latency.
     p.evaluate("() => {window.ms=0; performance.now=()=>window.ms}")
     button(p, "play")
@@ -1264,6 +1346,13 @@ def test_video_preview(browser):
     expect(v).to_have_js_property("controls", False)
     expect(v).to_have_js_property("paused", True)
     assert abs(v.evaluate("v=>v.currentTime") - 0.3) < 0.02
+    v.evaluate(
+        "v=>{v.play=()=>Promise.reject(new DOMException('blocked','NotAllowedError'))}"
+    )
+    v.click()
+    expect(p.locator("#toast")).to_contain_text("请点一下视频")
+    expect(v).to_have_js_property("paused", True)
+    v.evaluate("v=>{delete v.play}")
     v.click()
     expect(v).to_have_js_property("paused", False)
     v.hover()
@@ -2951,6 +3040,7 @@ if __name__ == "__main__":
             test_timer_up_reset,
             test_timer_controls,
             test_timer_colors,
+            test_group_preview,
             test_group_times,
             test_group_keys,
             test_group_down_next,

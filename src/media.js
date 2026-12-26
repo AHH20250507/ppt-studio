@@ -506,18 +506,24 @@ const videoPreview = (() => {
         "error",
       ])
         video.addEventListener(name, update, { signal });
-      // The buffered range of a recording may be populated after loadeddata.
-      const refreshRecording = () => {
-        if (!signal.aborted && video.duration === Infinity) update();
+      // Headerless recordings may expose the buffered range only after
+      // loadeddata, with no further progress event. Stop on deselection.
+      const refreshRecording = (delay = 100) => {
+        if (signal.aborted || video.duration !== Infinity || video.error)
+          return;
+        update();
+        if (!video.buffered.length && delay <= 1600)
+          setTimeout(() => refreshRecording(delay * 2), delay);
       };
       video.addEventListener(
         "loadeddata",
         () => {
-          if (video.duration === Infinity) setTimeout(refreshRecording, 150);
+          if (video.duration === Infinity) refreshRecording();
           else update();
         },
         { signal },
       );
+      if (video.readyState >= 2) refreshRecording();
       for (const name of ["pointerup", "pointercancel", "blur"])
         window.addEventListener(name, finish, { signal });
       shell.stage.append(bar);

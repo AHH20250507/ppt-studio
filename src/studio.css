@@ -1551,6 +1551,54 @@ dialog.wide {
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
+body:not(.present) #group-board {
+  width: min(clamp(176px, 14vw, 214px), 100% - 20px);
+  max-height: min(var(--preview-space), 100% - 20px, 270px);
+  gap: 3px;
+  padding: 6px 9px;
+  border-radius: 13px;
+  font-size: 13px;
+  box-shadow:
+    0 0 0 1px #15294412,
+    0 3px 12px #14203310;
+}
+body:not(.present) .group-head button {
+  min-width: 25px;
+  min-height: 25px;
+  height: 25px;
+}
+/* Show whole rows above the timer, including on a narrow canvas. */
+body:not(.present) .group-list {
+  --row: 30px;
+  --header: 40px;
+  max-height: max(
+    var(--row),
+    round(down, min(226px, var(--preview-space) - var(--header)), var(--row))
+  );
+}
+body:not(.present) .group-list > div {
+  height: var(--row);
+  padding-block: 0;
+}
+@media (max-width: 1120px), (max-height: 625px) {
+  body:not(.present) #group-board {
+    padding-block: 4px;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  body:not(.present) .group-list {
+    --row: 21px;
+    --header: 34px;
+  }
+}
+.group-empty {
+  text-align: center;
+  color: #657184;
+  border-top: 1px solid #15294410;
+  padding: 6px 0 2px;
+  font-size: 12px;
+}
 .group-head,
 .group-list > div {
   display: flex;
