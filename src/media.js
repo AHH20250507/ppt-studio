@@ -622,17 +622,17 @@ function timerDialog(e, editingColors = false) {
     </div>
     ${timerColorPanel()}
     <div id="timer-general">
+    ${groupSettings(d, true)}
     <div id="time-options">
       <div class="time-inputs">${["时", "分", "秒"].map((x, i) => `<label><input type="number" required min="0" max="${i === 0 ? 999 : 59}" name="t${i}" value="${[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60][i]}">${x}</label>`).join("")}</div>
       <div class="buttons">${[1, 3, 5, 10].map((n) => btn("quickTime", n + " 分钟", "", "设置时长", "", `data-min="${n}"`)).join("")}</div>
       <label class="switch">最后 10 秒提醒<input type="checkbox" name="warn" ${d.warn ? "checked" : ""}></label>
     </div>
-    <div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div>
-    <div class="pair timer-switches">
+    <div class="timer-style">
+      <label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label>
+      <label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label>
       <label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label>
-      <label class="switch" title="放映时显示分组记录，按 G 记录用时并复位">分组记录<input name="showGroups" type="checkbox" ${d.showGroups ? "checked" : ""}></label>
-    </div>
-    <div class="timer-group-options"><label hidden>本页音乐<select name="groupMusic">${opts(groupMusicModes, groupMusicMode(e))}</select></label><small id="timer-hint"></small></div></div><p id="timer-error"></p>`,
+    </div></div><p id="timer-error"></p>`,
     e ? "更新计时器" : "插入",
     (data) => {
       const n = +data.t0 * 3600 + +data.t1 * 60 + +data.t2,
@@ -731,12 +731,13 @@ function timerDialog(e, editingColors = false) {
           ? "#505e73"
           : "#eef1f6";
     $("#timer-control-preview").hidden = !data.showControls;
-    f.groupMusic.closest("label").hidden = !data.showGroups;
-    $("#timer-hint").textContent = data.showGroups
-      ? "↓ 开始、停表记录、翻页。↑ 重置。"
-      : data.showControls
-        ? "放映时可用按钮开始、暂停、继续或重置计时。"
-        : "放映时点击数字开始或暂停，移到数字上可重置。";
+    if (key === "showGroups") {
+      f.groupMusic.closest("label").hidden = !data.showGroups;
+      $("#timer-hint").textContent = groupModeHint(
+        data.showGroups,
+        groupTimes(d).length,
+      );
+    }
   };
   act.quickTime = (el) => {
     f.t0.value = 0;

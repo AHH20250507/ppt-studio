@@ -1403,24 +1403,46 @@ dialog.wide {
   text-align: right;
   font-size: 12px;
 }
-.timer-switches {
-  gap: 18px;
-}
-.timer-group-options {
+.timer-style {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
+  justify-content: space-between;
+  gap: 8px 14px;
 }
-.timer-group-options label {
+.timer-style select[name="shadow"] {
+  min-width: 85px;
+}
+.timer-group-options {
+  display: grid;
   gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f4f5f8;
 }
-.timer-group-options select {
-  max-width: none;
-  width: auto;
+.timer-group-options:has(input:checked) {
+  background: #edf5ff;
+}
+.timer-group-options .switch {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  column-gap: 12px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
 }
 .timer-group-options small {
-  flex: 1 0 170px;
+  color: #596475;
+}
+.timer-group-options select {
+  width: auto;
+  background: white;
+}
+#inspector .timer-group-options .switch {
+  grid-template-columns: 1fr auto;
+  row-gap: 3px;
+}
+#inspector .timer-group-options small {
+  grid-area: 2 / 1 / 3 / -1;
 }
 #timer-sample {
   display: grid;
@@ -1509,7 +1531,12 @@ dialog.wide {
   svg {
   stroke-width: 3.5;
 }
-@media (max-height: 720px) {
+@media (max-width: 435px) {
+  .timer-style .switch {
+    flex-basis: 100%;
+  }
+}
+@media (max-height: 760px) {
   .content:has(#timer-sample) {
     gap: clamp(7px, 5dvh - 23px, 10px);
     padding-block: 4px 12px;
@@ -1529,6 +1556,15 @@ dialog.wide {
   }
   .content:has([name="showGroups"]:checked) #timer-sample {
     height: 94px;
+  }
+  #timer-general .timer-group-options {
+    padding-block: 6px;
+    gap: 4px;
+  }
+}
+@media (max-height: 625px) {
+  dialog:has(#timer-sample) :is(.dialoghead, .actions) {
+    padding-block: 12px;
   }
 }
 #group-board {
@@ -2418,14 +2454,6 @@ dialog:has(.music-editor) {
 }
 .content .warning {
   color: #c93b33;
-}
-.content .line:has(input[name="color"]) {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
-}
-.content .line select[name="shadow"] {
-  min-width: 85px;
 }
 #grid-bar {
   justify-content: space-between;

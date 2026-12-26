@@ -654,7 +654,13 @@ function playbar() {
         btn("recordGroup", "记一组 G", "check", "记录本组并复位 (G)") +
         btn(
           "toggleGroups",
-          groupBoard.hidden ? "分组记录" : "收起记录",
+          groupBoard.hidden
+            ? k.showGroups
+              ? "分组记录"
+              : "临时分组计时"
+            : k.showGroups
+              ? "收起记录"
+              : "结束临时分组",
           "pages",
         )
       : "") +

@@ -556,6 +556,78 @@ def test_timer_colors(browser):
     p.close()
 
 
+def test_group_mode(browser):
+    p = open_app(browser, 1024, 600)
+    dialog = p.locator("#modal")
+    switch = dialog.get_by_role("checkbox", name="分组计时", exact=True)
+    music = dialog.locator("[name=groupMusic]")
+    board = p.locator("#group-board")
+    timer = p.locator(TIMER)
+    key = p.keyboard.press
+    button(p, "timer")
+    expect(switch).not_to_be_checked()
+    expect(music).to_be_hidden()
+    expect(dialog.locator("#timer-hint")).to_contain_text("普通计时")
+    dialog.get_by_text("分组计时", exact=True).click()
+    expect(switch).to_be_checked()
+    expect(dialog.locator("#timer-hint")).to_contain_text("停表记录")
+    music.select_option("rotate")
+    submit(p)
+    expect(board).to_be_visible()
+    p.evaluate("() => {window.ms=0; performance.now=()=>window.ms}")
+    button(p, "play")
+    key("ArrowDown")
+    p.evaluate("ms+=2340")
+    key("ArrowDown")
+    expect(timer).to_have_attribute("data-timer-state", "recorded")
+    key("Escape")
+    # A cancelled edit leaves the board intact. Saving the change hides it.
+    timer.dblclick()
+    switch.uncheck()
+    expect(music).to_be_hidden()
+    expect(dialog.locator("#timer-hint")).to_contain_text("保留 1 组成绩")
+    button(p, "close", "#modal")
+    expect(board.locator(".group-list b")).to_have_text("00:02.34")
+    timer.dblclick()
+    expect(switch).to_be_checked()
+    switch.uncheck()
+    submit(p)
+    expect(board).to_be_hidden()
+    expect(p.locator("#inspector [data-field=groupMusic]")).to_be_hidden()
+    saved(p)
+    p.reload()
+    expect(board).to_be_hidden()
+    # A normal timer pauses on its second Down, including in both HTML exports.
+    with TemporaryDirectory() as folder:
+        for mode in ("saveAs", "share"):
+            q = open_app(browser, file=export(p, Path(folder), mode))
+            button(q, "play", "#welcome" if mode == "share" else "#primary")
+            q.keyboard.press("ArrowDown")
+            q.keyboard.press("ArrowDown")
+            expect(q.locator(TIMER)).to_have_attribute("data-timer-state", "paused")
+            expect(q.locator("#group-board")).to_be_hidden()
+            if mode == "saveAs":
+                q.keyboard.press("Escape")
+                q.locator(TIMER).click()
+                enable = q.locator("#inspector").get_by_role(
+                    "checkbox", name="分组计时", exact=True
+                )
+                expect(enable).not_to_be_checked()
+                enable.check()
+                expect(q.locator("#inspector [data-field=groupMusic]")).to_have_value(
+                    "rotate"
+                )
+                expect(q.locator("#group-board .group-list b")).to_have_text(
+                    ["00:02.34"]
+                )
+                button(q, "play")
+                q.keyboard.press("ArrowDown")
+                q.keyboard.press("ArrowDown")
+                expect(q.locator("#group-board .group-list b")).to_have_count(2)
+            q.close()
+    p.close()
+
+
 def test_group_preview(browser):
     p = open_app(browser, 1024, 600)
     board = p.locator("#group-board")
@@ -622,15 +694,25 @@ def test_group_preview(browser):
                 return board.left>=surface.left && board.top>=surface.top && board.right<=surface.right && board.bottom<=surface.bottom && board.bottom<=timer.top;
             }""")
         q.close()
-    # Old results remain accessible without enabling group shortcuts on stage.
+    # Turning off a count-up timer's group mode hides even a folded board,
+    # without discarding the results or making them inaccessible.
+    button(p, "toggleGroups", "#group-board")
     p.locator(TIMER).click()
-    p.locator("#inspector [data-field=showGroups]").uncheck()
-    expect(rows).to_have_count(3)
+    switch = p.locator("#inspector [data-field=showGroups]")
+    switch.uncheck()
+    expect(board).to_be_hidden()
+    expect(p.locator("#inspector [data-do=manageGroups]")).to_contain_text("3 组")
     button(p, "play")
     expect(board).to_be_hidden()
     p.keyboard.press("Escape")
+    expect(board).to_be_hidden()
+    p.locator(TIMER).click()
+    switch.check()
+    expect(rows.last).to_be_visible()
     expect(rows.last).to_have_text("00:03.57")
-    button(p, "manageGroups", "#group-board")
+    switch.uncheck()
+    button(p, "manageGroups", "#inspector")
+    expect(p.locator("#group-text")).to_have_value(re.compile(r"第 3 组　00:03\.57"))
     button(p, "clearGroups", "#modal")
     submit(p)
     expect(board).to_be_hidden()
@@ -949,7 +1031,7 @@ def test_group_down_next(browser):
     submit(p)
     button(p, "play")
     p.locator("#show-toggle").click()
-    button(p, "toggleGroups", "#playbar")
+    p.locator("#playbar").get_by_role("button", name="临时分组计时").click()
     p.keyboard.press("ArrowDown")
     p.keyboard.press("ArrowDown")
     expect(p.locator("#group-board .group-list b")).to_have_count(1)
@@ -3040,6 +3122,7 @@ if __name__ == "__main__":
             test_timer_up_reset,
             test_timer_controls,
             test_timer_colors,
+            test_group_mode,
             test_group_preview,
             test_group_times,
             test_group_keys,

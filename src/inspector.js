@@ -354,17 +354,7 @@ function inspector() {
             "编辑计时器",
             "block",
           ) +
-            check("放映时常显控制按钮", "showControls", e.showControls) +
-            (e.showControls ? btn("editTimerColors", "按钮配色", "tool") : "") +
-            check("分组记录 · ↓ 启停", "showGroups", e.showGroups) +
-            (e.showGroups
-              ? field(
-                  "本页音乐",
-                  "groupMusic",
-                  groupMusicMode(e),
-                  groupMusicModes,
-                )
-              : "") +
+            groupSettings(e) +
             (groupTimes(e).length
               ? btn(
                   "manageGroups",
@@ -373,6 +363,8 @@ function inspector() {
                   "管理分组记录",
                 )
               : "") +
+            check("放映时常显控制按钮", "showControls", e.showControls) +
+            (e.showControls ? btn("editTimerColors", "按钮配色", "tool") : "") +
             num("字号", "size", e.size, 8, 2500) +
             color("数字颜色", "color", e.color) +
             field("阴影", "shadow", e.shadow, shadows),

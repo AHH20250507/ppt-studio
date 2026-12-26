@@ -1409,24 +1409,46 @@ dialog.wide {
   text-align: right;
   font-size: 12px;
 }
-.timer-switches {
-  gap: 18px;
-}
-.timer-group-options {
+.timer-style {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
+  justify-content: space-between;
+  gap: 8px 14px;
 }
-.timer-group-options label {
+.timer-style select[name="shadow"] {
+  min-width: 85px;
+}
+.timer-group-options {
+  display: grid;
   gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f4f5f8;
 }
-.timer-group-options select {
-  max-width: none;
-  width: auto;
+.timer-group-options:has(input:checked) {
+  background: #edf5ff;
+}
+.timer-group-options .switch {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  column-gap: 12px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
 }
 .timer-group-options small {
-  flex: 1 0 170px;
+  color: #596475;
+}
+.timer-group-options select {
+  width: auto;
+  background: white;
+}
+#inspector .timer-group-options .switch {
+  grid-template-columns: 1fr auto;
+  row-gap: 3px;
+}
+#inspector .timer-group-options small {
+  grid-area: 2 / 1 / 3 / -1;
 }
 #timer-sample {
   display: grid;
@@ -1515,7 +1537,12 @@ dialog.wide {
   svg {
   stroke-width: 3.5;
 }
-@media (max-height: 720px) {
+@media (max-width: 435px) {
+  .timer-style .switch {
+    flex-basis: 100%;
+  }
+}
+@media (max-height: 760px) {
   .content:has(#timer-sample) {
     gap: clamp(7px, 5dvh - 23px, 10px);
     padding-block: 4px 12px;
@@ -1535,6 +1562,15 @@ dialog.wide {
   }
   .content:has([name="showGroups"]:checked) #timer-sample {
     height: 94px;
+  }
+  #timer-general .timer-group-options {
+    padding-block: 6px;
+    gap: 4px;
+  }
+}
+@media (max-height: 625px) {
+  dialog:has(#timer-sample) :is(.dialoghead, .actions) {
+    padding-block: 12px;
   }
 }
 #group-board {
@@ -2424,14 +2460,6 @@ dialog:has(.music-editor) {
 }
 .content .warning {
   color: #c93b33;
-}
-.content .line:has(input[name="color"]) {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
-}
-.content .line select[name="shadow"] {
-  min-width: 85px;
 }
 #grid-bar {
   justify-content: space-between;
@@ -4870,17 +4898,7 @@ function inspector() {
             "编辑计时器",
             "block",
           ) +
-            check("放映时常显控制按钮", "showControls", e.showControls) +
-            (e.showControls ? btn("editTimerColors", "按钮配色", "tool") : "") +
-            check("分组记录 · ↓ 启停", "showGroups", e.showGroups) +
-            (e.showGroups
-              ? field(
-                  "本页音乐",
-                  "groupMusic",
-                  groupMusicMode(e),
-                  groupMusicModes,
-                )
-              : "") +
+            groupSettings(e) +
             (groupTimes(e).length
               ? btn(
                   "manageGroups",
@@ -4889,6 +4907,8 @@ function inspector() {
                   "管理分组记录",
                 )
               : "") +
+            check("放映时常显控制按钮", "showControls", e.showControls) +
+            (e.showControls ? btn("editTimerColors", "按钮配色", "tool") : "") +
             num("字号", "size", e.size, 8, 2500) +
             color("数字颜色", "color", e.color) +
             field("阴影", "shadow", e.shadow, shadows),
@@ -6622,17 +6642,17 @@ function timerDialog(e, editingColors = false) {
     </div>
     ${timerColorPanel()}
     <div id="timer-general">
+    ${groupSettings(d, true)}
     <div id="time-options">
       <div class="time-inputs">${["时", "分", "秒"].map((x, i) => `<label><input type="number" required min="0" max="${i === 0 ? 999 : 59}" name="t${i}" value="${[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60][i]}">${x}</label>`).join("")}</div>
       <div class="buttons">${[1, 3, 5, 10].map((n) => btn("quickTime", n + " 分钟", "", "设置时长", "", `data-min="${n}"`)).join("")}</div>
       <label class="switch">最后 10 秒提醒<input type="checkbox" name="warn" ${d.warn ? "checked" : ""}></label>
     </div>
-    <div class="line"><label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label><label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label></div>
-    <div class="pair timer-switches">
+    <div class="timer-style">
+      <label>数字颜色<input type="color" name="color" value="${hex(d.color)}"></label>
+      <label>阴影<select name="shadow">${opts(shadows, d.shadow)}</select></label>
       <label class="switch">精细描边<input name="stroke" type="checkbox" ${d.stroke ? "checked" : ""}></label>
-      <label class="switch" title="放映时显示分组记录，按 G 记录用时并复位">分组记录<input name="showGroups" type="checkbox" ${d.showGroups ? "checked" : ""}></label>
-    </div>
-    <div class="timer-group-options"><label hidden>本页音乐<select name="groupMusic">${opts(groupMusicModes, groupMusicMode(e))}</select></label><small id="timer-hint"></small></div></div><p id="timer-error"></p>`,
+    </div></div><p id="timer-error"></p>`,
     e ? "更新计时器" : "插入",
     (data) => {
       const n = +data.t0 * 3600 + +data.t1 * 60 + +data.t2,
@@ -6731,12 +6751,13 @@ function timerDialog(e, editingColors = false) {
           ? "#505e73"
           : "#eef1f6";
     $("#timer-control-preview").hidden = !data.showControls;
-    f.groupMusic.closest("label").hidden = !data.showGroups;
-    $("#timer-hint").textContent = data.showGroups
-      ? "↓ 开始、停表记录、翻页。↑ 重置。"
-      : data.showControls
-        ? "放映时可用按钮开始、暂停、继续或重置计时。"
-        : "放映时点击数字开始或暂停，移到数字上可重置。";
+    if (key === "showGroups") {
+      f.groupMusic.closest("label").hidden = !data.showGroups;
+      $("#timer-hint").textContent = groupModeHint(
+        data.showGroups,
+        groupTimes(d).length,
+      );
+    }
   };
   act.quickTime = (el) => {
     f.t0.value = 0;
@@ -8466,7 +8487,13 @@ function playbar() {
         btn("recordGroup", "记一组 G", "check", "记录本组并复位 (G)") +
         btn(
           "toggleGroups",
-          groupBoard.hidden ? "分组记录" : "收起记录",
+          groupBoard.hidden
+            ? k.showGroups
+              ? "分组记录"
+              : "临时分组计时"
+            : k.showGroups
+              ? "收起记录"
+              : "结束临时分组",
           "pages",
         )
       : "") +
@@ -8691,6 +8718,22 @@ function groupPlayback(t) {
   const e = groupTimer();
   return e ? groupMusicMode(e, t) : "";
 }
+function groupModeHint(enabled, count) {
+  if (enabled) return "↓ 开始 / 停表记录 / 翻页　↑ 重置";
+  return count ? `普通计时，保留 ${count} 组成绩` : "普通计时，不自动记录";
+}
+// The dialog stages edits in its form; the inspector writes them immediately.
+function groupSettings(e, inDialog = false) {
+  const bind = inDialog ? "name" : "data-field";
+  const hint = inDialog ? "timer-hint" : "group-mode-hint";
+  return `<div class="timer-group-options">
+    <label class="switch"><span>分组计时</span>
+      <small id="${hint}">${groupModeHint(e.showGroups, groupTimes(e).length)}</small>
+      <input type="checkbox" ${bind}="showGroups" aria-label="分组计时" aria-describedby="${hint}" ${e.showGroups ? "checked" : ""}>
+    </label>
+    <label ${e.showGroups ? "" : "hidden"}>本页音乐<select ${bind}="groupMusic">${opts(groupMusicModes, groupMusicMode(e))}</select></label>
+  </div>`;
+}
 // Results belong to the timer. The editor and the live show have separate
 // panel states: moving or folding the preview must not change the show keys.
 let groupViews = new WeakMap();
@@ -8807,9 +8850,10 @@ function syncGroupButton() {
 function refreshGroupBoard() {
   const e = (present || !viewer) && timerHere();
   const view = e && groupView(e);
-  groupBoard.hidden =
-    !e || (present ? !view.open : !e.showGroups && !groupTimes(e).length);
+  groupBoard.hidden = !e || (present ? !view.open : !e.showGroups);
   if (groupBoard.hidden) {
+    // Re-enabling the mode reveals saved results even if previously folded.
+    if (!present && view) view.open = true;
     previewBoard = null;
     if (groupBoard.firstChild) groupBoard.replaceChildren();
     return;
@@ -9435,7 +9479,7 @@ act.fit = () => setZoom(1);
 act.help = () =>
   dialog(
     "快捷键与使用提示",
-    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址。编辑时点击网页输入框可打字，鼠标滚轮可上下浏览。自由调整时，选中网页后拖动「移动」手柄调整位置。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 翻页，计时器快捷键优先。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>有计时器时，按 ↑ 只重置，不记成绩，也不清空记录。计时器未启动或已重置时，按 ↑ 返回上一页。<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>点击数字可开始、暂停或继续计时，移到数字上可重置。开启「放映时常显控制按钮」后，可直接点击计时和重置按钮。在「按钮配色」里可分别设置文字、图标、底色与底色不透明度。<br>开启「分组记录」后，按 ↓ 开始，再按 ↓ 停表并记录用时，第三次按 ↓ 直接翻到下一页。想在本页计下一组，先按 ↑ 重置，再按 ↓ 开始。→ 继续演示。本页音乐可独立播放、同步启停或每组换歌。按 G 或点击记录按钮可记录并立即复位。点记录板右上角「···」或选中计时器后点「查看记录」，可复制、撤回、清空或写入本页。<br>普通计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字或「继续」。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
+    `<h3>编辑</h3><p>Ctrl / ⌘ + S 保存 HTML 文件　·　Z 撤销　·　Shift + Z 重做<br>Ctrl / ⌘ + D 创建副本　·　G 组合　·　Shift + G 取消组合<br>单击选中，双击空白处新增文字，双击文字或计时器可编辑。Shift 多选，拖动空白框选。<br>方向键微调，Shift 加速；Alt 暂停吸附。滚轮缩放素材。<br>拖动缩略图靠近列表上、下边缘可连续滚动。右键页面或图层查看操作。可直接粘贴截图或拖入文件。<br>「媒体 → 插入在线网页」可添加网址。编辑时点击网页输入框可打字，鼠标滚轮可上下浏览。自由调整时，选中网页后拖动「移动」手柄调整位置。</p><h3>放映</h3><p>空格 / → 下一步　·　← 上一步　·　输入页码 + Enter 跳页<br>在线网页用鼠标滚动，↑ / ↓ 翻页，计时器快捷键优先。网站不允许嵌入时，点右下角「···」选择「在浏览器中打开」。<br>Home / End 首页和末页　·　B / W 黑屏和白屏　·　M 静音<br>L 激光笔　·　P 画笔　·　E 清除　·　R 重置计时器<br>有计时器时，按 ↑ 只重置，不记成绩，也不清空记录。计时器未启动或已重置时，按 ↑ 返回上一页。<br>移动鼠标后点击右下角「···」打开放映工具，点空白处收起。<br>「媒体 → 插入音乐」可多选或追加。在音乐设置里拖动曲目排序，点曲目旁的「先停 / 直切」切换 ↓ 键动作。末首可先停或直接翻页。Page Down 同样适用。<br>想用鼠标按顺序控制音乐，可选「点击播放 → 停止 → 翻页」。<br>点「···」可切歌、播放、暂停、停止或分别调节各组音乐的音量，临时音量只对本次放映生效。<br>点击数字可开始、暂停或继续计时，移到数字上可重置。开启「放映时常显控制按钮」后，可直接点击计时和重置按钮。在「按钮配色」里可分别设置文字、图标、底色与底色不透明度。<br>新增、双击计时器或在右侧属性中打开「分组计时」。关闭时隐藏记录框，已有成绩会保留。<br>分组计时开启后，按 ↓ 开始，再按 ↓ 停表并记录用时，第三次按 ↓ 直接翻到下一页。想在本页计下一组，先按 ↑ 重置，再按 ↓ 开始。→ 继续演示。本页音乐可独立播放、同步启停或每组换歌。按 G 或点击记录按钮可记录并立即复位。点记录板右上角「···」或选中计时器后点「查看记录」，可复制、撤回、清空或写入本页。<br>普通计时页按下一步依次开始、暂停和翻页。要继续计时，请点击数字或「继续」。</p><h3>保存与分享</h3><p>网站自动保存到本机浏览器。换电脑编辑或放映请导出 HTML。分享或打印可选「导出 → 导出 PDF」，视频会显示为带角标的静态画面。独立文件的编辑需要手动保存，放映版不显示编辑工具。在线网页只保存网址，放映电脑需要联网。请仅使用可信的网址和文件。</p>`,
   );
 function probe(blob, type) {
   return new Promise((resolve) => {

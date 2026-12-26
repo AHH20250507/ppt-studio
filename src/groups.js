@@ -21,6 +21,22 @@ function groupPlayback(t) {
   const e = groupTimer();
   return e ? groupMusicMode(e, t) : "";
 }
+function groupModeHint(enabled, count) {
+  if (enabled) return "↓ 开始 / 停表记录 / 翻页　↑ 重置";
+  return count ? `普通计时，保留 ${count} 组成绩` : "普通计时，不自动记录";
+}
+// The dialog stages edits in its form; the inspector writes them immediately.
+function groupSettings(e, inDialog = false) {
+  const bind = inDialog ? "name" : "data-field";
+  const hint = inDialog ? "timer-hint" : "group-mode-hint";
+  return `<div class="timer-group-options">
+    <label class="switch"><span>分组计时</span>
+      <small id="${hint}">${groupModeHint(e.showGroups, groupTimes(e).length)}</small>
+      <input type="checkbox" ${bind}="showGroups" aria-label="分组计时" aria-describedby="${hint}" ${e.showGroups ? "checked" : ""}>
+    </label>
+    <label ${e.showGroups ? "" : "hidden"}>本页音乐<select ${bind}="groupMusic">${opts(groupMusicModes, groupMusicMode(e))}</select></label>
+  </div>`;
+}
 // Results belong to the timer. The editor and the live show have separate
 // panel states: moving or folding the preview must not change the show keys.
 let groupViews = new WeakMap();
@@ -137,9 +153,10 @@ function syncGroupButton() {
 function refreshGroupBoard() {
   const e = (present || !viewer) && timerHere();
   const view = e && groupView(e);
-  groupBoard.hidden =
-    !e || (present ? !view.open : !e.showGroups && !groupTimes(e).length);
+  groupBoard.hidden = !e || (present ? !view.open : !e.showGroups);
   if (groupBoard.hidden) {
+    // Re-enabling the mode reveals saved results even if previously folded.
+    if (!present && view) view.open = true;
     previewBoard = null;
     if (groupBoard.firstChild) groupBoard.replaceChildren();
     return;
